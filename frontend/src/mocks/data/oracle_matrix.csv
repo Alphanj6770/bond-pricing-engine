@@ -1,0 +1,290 @@
+fixture,layer,status,reason,detail
+daycount:ACT_360:2026-01-01..2026-04-01,day_count,MATCH,,ours 0.25 QL 0.25
+daycount:ACT_360:2027-12-15..2028-03-15,day_count,MATCH,,ours 0.25277777777777777 QL 0.25277777777777777
+daycount:ACT_360:2026-02-28..2026-08-31,day_count,MATCH,,ours 0.5111111111111111 QL 0.5111111111111111
+daycount:ACT_360:2024-02-29..2028-02-29,day_count,MATCH,,ours 4.058333333333334 QL 4.058333333333334
+daycount:ACT_360:2026-12-30..2027-03-31,day_count,MATCH,,ours 0.25277777777777777 QL 0.25277777777777777
+daycount:ACT_360:2027-08-31..2028-02-29,day_count,MATCH,,ours 0.5055555555555555 QL 0.5055555555555555
+daycount:ACT_360:1999-12-31..2001-01-01,day_count,MATCH,,ours 1.0194444444444444 QL 1.0194444444444444
+daycount:ACT_360:2026-03-30..2026-03-31,day_count,MATCH,,ours 0.002777777777777778 QL 0.002777777777777778
+daycount:ACT_360:2026-01-31..2026-03-01,day_count,MATCH,,ours 0.08055555555555556 QL 0.08055555555555556
+daycount:ACT_365F:2026-01-01..2026-04-01,day_count,MATCH,,ours 0.2465753424657534 QL 0.2465753424657534
+daycount:ACT_365F:2027-12-15..2028-03-15,day_count,MATCH,,ours 0.2493150684931507 QL 0.2493150684931507
+daycount:ACT_365F:2026-02-28..2026-08-31,day_count,MATCH,,ours 0.5041095890410959 QL 0.5041095890410959
+daycount:ACT_365F:2024-02-29..2028-02-29,day_count,MATCH,,ours 4.002739726027397 QL 4.002739726027397
+daycount:ACT_365F:2026-12-30..2027-03-31,day_count,MATCH,,ours 0.2493150684931507 QL 0.2493150684931507
+daycount:ACT_365F:2027-08-31..2028-02-29,day_count,MATCH,,ours 0.4986301369863014 QL 0.4986301369863014
+daycount:ACT_365F:1999-12-31..2001-01-01,day_count,MATCH,,ours 1.0054794520547945 QL 1.0054794520547945
+daycount:ACT_365F:2026-03-30..2026-03-31,day_count,MATCH,,ours 0.0027397260273972603 QL 0.0027397260273972603
+daycount:ACT_365F:2026-01-31..2026-03-01,day_count,MATCH,,ours 0.07945205479452055 QL 0.07945205479452055
+daycount:E30_360:2026-01-01..2026-04-01,day_count,MATCH,,ours 0.25 QL 0.25
+daycount:E30_360:2027-12-15..2028-03-15,day_count,MATCH,,ours 0.25 QL 0.25
+daycount:E30_360:2026-02-28..2026-08-31,day_count,MATCH,,ours 0.5055555555555555 QL 0.5055555555555555
+daycount:E30_360:2024-02-29..2028-02-29,day_count,MATCH,,ours 4.0 QL 4.0
+daycount:E30_360:2026-12-30..2027-03-31,day_count,MATCH,,ours 0.25 QL 0.25
+daycount:E30_360:2027-08-31..2028-02-29,day_count,MATCH,,ours 0.49722222222222223 QL 0.49722222222222223
+daycount:E30_360:1999-12-31..2001-01-01,day_count,MATCH,,ours 1.0027777777777778 QL 1.0027777777777778
+daycount:E30_360:2026-03-30..2026-03-31,day_count,MATCH,,ours 0.0 QL 0.0
+daycount:E30_360:2026-01-31..2026-03-01,day_count,MATCH,,ours 0.08611111111111111 QL 0.08611111111111111
+daycount:ACT_ACT_ISDA:2026-01-01..2026-04-01,day_count,MATCH,,ours 0.2465753424657534 QL 0.2465753424657534
+daycount:ACT_ACT_ISDA:2027-12-15..2028-03-15,day_count,MATCH,,ours 0.2487611348154802 QL 0.2487611348154802
+daycount:ACT_ACT_ISDA:2026-02-28..2026-08-31,day_count,MATCH,,ours 0.5041095890410959 QL 0.5041095890410959
+daycount:ACT_ACT_ISDA:2024-02-29..2028-02-29,day_count,MATCH,,ours 4.0 QL 4.0
+daycount:ACT_ACT_ISDA:2026-12-30..2027-03-31,day_count,MATCH,,ours 0.2493150684931507 QL 0.2493150684931507
+daycount:ACT_ACT_ISDA:2027-08-31..2028-02-29,day_count,MATCH,,ours 0.49818848716221276 QL 0.49818848716221276
+daycount:ACT_ACT_ISDA:1999-12-31..2001-01-01,day_count,MATCH,,ours 1.0027397260273974 QL 1.0027397260273974
+daycount:ACT_ACT_ISDA:2026-03-30..2026-03-31,day_count,MATCH,,ours 0.0027397260273972603 QL 0.002739726027397249
+daycount:ACT_ACT_ISDA:2026-01-31..2026-03-01,day_count,MATCH,,ours 0.07945205479452055 QL 0.07945205479452055
+CORP-2029-001,schedule_dates,MATCH,,"ours [datetime.date(2026, 1, 1), datetime.date(2026, 7, 1), datetime.date(2027, 1, 1), datetime.date(2027, 7, 1)].. QL [datetime.date(2026, 1, 1), datetime.date(2026, 7, 1), datetime.date(2027, 1, 1), datetime.date(2027, 7, 1)].."
+CORP-2029-001,payment_dates,MATCH,,
+CORP-2029-001,coupon_amounts,MATCH,,max rel diff 9.09e-16
+CORP-2029-001,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+CORP-2029-001,accrued,MATCH,,ours 3.5434782608695654 QL 3.5434782608695587
+CORP-2029-001,dirty_per_100,MATCH,,ours 103.75120774560689 QL 103.7512077456069 diff -1.42e-14
+CORP-2029-001,clean_per_100,MATCH,,ours 100.20772948473733 QL 100.20772948473734 diff -1.42e-14
+CORP-2029-001,ytm,MATCH,,ours 0.0787158466706247 QL 0.0787158466706248 diff -9.71e-17
+CORP-ANN-ISDA,schedule_dates,MATCH,,"ours [datetime.date(2024, 3, 15), datetime.date(2025, 3, 15), datetime.date(2026, 3, 15), datetime.date(2027, 3, 15)].. QL [datetime.date(2024, 3, 15), datetime.date(2025, 3, 15), datetime.date(2026, 3, 15), datetime.date(2027, 3, 15)].."
+CORP-ANN-ISDA,payment_dates,MATCH,,
+CORP-ANN-ISDA,coupon_amounts,MATCH,,max rel diff 1.16e-15
+CORP-ANN-ISDA,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+CORP-ANN-ISDA,accrued,MATCH,,ours 5.568493150684932 QL 5.568493150684928
+CORP-ANN-ISDA,dirty_per_100,MATCH,,ours 102.79756410873762 QL 102.79756410873762 diff 0.00e+00
+CORP-ANN-ISDA,clean_per_100,MATCH,,ours 97.22907095805269 QL 97.22907095805269 diff 0.00e+00
+CORP-ANN-ISDA,ytm,MATCH,,ours 0.08266566292199407 QL 0.08266566292199419 diff -1.25e-16
+CORP-QTR-A360,schedule_dates,MATCH,,"ours [datetime.date(2025, 6, 30), datetime.date(2025, 9, 30), datetime.date(2025, 12, 31), datetime.date(2026, 3, 31)].. QL [datetime.date(2025, 6, 30), datetime.date(2025, 9, 30), datetime.date(2025, 12, 31), datetime.date(2026, 3, 31)].."
+CORP-QTR-A360,payment_dates,MATCH,,
+CORP-QTR-A360,coupon_amounts,MATCH,,max rel diff 3.95e-15
+CORP-QTR-A360,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+CORP-QTR-A360,accrued,MATCH,,ours 1.7999999999999998 QL 1.8000000000000014
+CORP-QTR-A360,dirty_per_100,MATCH,,ours 105.40522931025188 QL 105.40522931025181 diff 7.11e-14
+CORP-QTR-A360,clean_per_100,MATCH,,ours 103.60522931025189 QL 103.60522931025181 diff 7.11e-14
+CORP-QTR-A360,ytm,MATCH,,ours 0.07942673128198932 QL 0.07942673128198859 diff 7.36e-16
+CORP-MTH-E30,schedule_dates,MATCH,,"ours [datetime.date(2026, 1, 31), datetime.date(2026, 2, 28), datetime.date(2026, 3, 31), datetime.date(2026, 4, 30)].. QL [datetime.date(2026, 1, 31), datetime.date(2026, 2, 28), datetime.date(2026, 3, 31), datetime.date(2026, 4, 30)].."
+CORP-MTH-E30,payment_dates,MATCH,,
+CORP-MTH-E30,coupon_amounts,MATCH,,max rel diff 1.93e-14
+CORP-MTH-E30,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+CORP-MTH-E30,accrued,MATCH,,ours 0.1909722222222222 QL 0.19097222222221877
+CORP-MTH-E30,dirty_per_100,MATCH,,ours 98.72794897299106 QL 98.72794897299097 diff 8.53e-14
+CORP-MTH-E30,clean_per_100,MATCH,,ours 98.53697675076883 QL 98.53697675076876 diff 7.11e-14
+CORP-MTH-E30,ytm,MATCH,,ours 0.07574914128297378 QL 0.07574914128297254 diff 1.24e-15
+CORP-SEMI-365,schedule_dates,MATCH,,"ours [datetime.date(2022, 8, 31), datetime.date(2023, 2, 28), datetime.date(2023, 8, 31), datetime.date(2024, 2, 29)].. QL [datetime.date(2022, 8, 31), datetime.date(2023, 2, 28), datetime.date(2023, 8, 31), datetime.date(2024, 2, 29)].."
+CORP-SEMI-365,payment_dates,MATCH,,
+CORP-SEMI-365,coupon_amounts,MATCH,,max rel diff 2.40e-15
+CORP-SEMI-365,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+CORP-SEMI-365,accrued,MATCH,,ours 2.375342465753425 QL 2.375342465753416
+CORP-SEMI-365,dirty_per_100,MATCH,,ours 103.73614074054268 QL 103.73614074054268 diff 0.00e+00
+CORP-SEMI-365,clean_per_100,MATCH,,ours 101.36079827478926 QL 101.36079827478926 diff 0.00e+00
+CORP-SEMI-365,ytm,MATCH,,ours 0.08193801719909476 QL 0.08193801719909452 diff 2.36e-16
+CORP-LONGSTUB,schedule_dates,MATCH,,"ours [datetime.date(2026, 3, 1), datetime.date(2026, 12, 15), datetime.date(2027, 6, 15), datetime.date(2027, 12, 15)].. QL [datetime.date(2026, 3, 1), datetime.date(2026, 12, 15), datetime.date(2027, 6, 15), datetime.date(2027, 12, 15)].."
+CORP-LONGSTUB,payment_dates,MATCH,,
+CORP-LONGSTUB,coupon_amounts,MATCH,,max rel diff 9.09e-16
+CORP-LONGSTUB,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+CORP-LONGSTUB,accrued,MATCH,,ours 6.242238635681259 QL 6.242238635681252
+CORP-LONGSTUB,dirty_per_100,MATCH,,ours 106.4279199710528 QL 106.42791997105282 diff -1.42e-14
+CORP-LONGSTUB,clean_per_100,MATCH,,ours 100.18568133537156 QL 100.18568133537157 diff -1.42e-14
+CORP-LONGSTUB,ytm,MATCH,,ours 0.07910899266643268 QL 0.07910899266643279 diff -1.11e-16
+CORP-SHORTSTUB,schedule_dates,MATCH,,"ours [datetime.date(2026, 9, 1), datetime.date(2026, 12, 15), datetime.date(2027, 6, 15), datetime.date(2027, 12, 15)].. QL [datetime.date(2026, 9, 1), datetime.date(2026, 12, 15), datetime.date(2027, 6, 15), datetime.date(2027, 12, 15)].."
+CORP-SHORTSTUB,payment_dates,MATCH,,
+CORP-SHORTSTUB,coupon_amounts,MATCH,,max rel diff 1.87e-15
+CORP-SHORTSTUB,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+CORP-SHORTSTUB,accrued,MATCH,,ours 2.152459016393443 QL 2.1524590163934487
+CORP-SHORTSTUB,dirty_per_100,MATCH,,ours 102.15365008406054 QL 102.1536500840605 diff 4.26e-14
+CORP-SHORTSTUB,clean_per_100,MATCH,,ours 100.0011910676671 QL 100.00119106766705 diff 4.26e-14
+CORP-SHORTSTUB,ytm,MATCH,,ours 0.07792184976026749 QL 0.07792184976026806 diff -5.69e-16
+ZC-2029,payment_dates,MATCH,,
+ZC-2029,coupon_amounts,MATCH,,max rel diff 0.00e+00
+ZC-2029,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+ZC-2029,accrued,MATCH,,ours 0.0 QL 0.0
+ZC-2029,dirty_per_100,MATCH,,ours 82.51431936289477 QL 82.51431936289475 diff 1.42e-14
+ZC-2029,clean_per_100,MATCH,,ours 82.51431936289477 QL 82.51431936289475 diff 1.42e-14
+ZC-2029,ytm,MATCH,,ours 0.08078555658739385 QL 0.08078555658739439 diff -5.41e-16
+ZC-SHORT,payment_dates,MATCH,,
+ZC-SHORT,coupon_amounts,MATCH,,max rel diff 0.00e+00
+ZC-SHORT,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+ZC-SHORT,accrued,MATCH,,ours 0.0 QL 0.0
+ZC-SHORT,dirty_per_100,MATCH,,ours 97.21859179723306 QL 97.21859179723307 diff -1.42e-14
+ZC-SHORT,clean_per_100,MATCH,,ours 97.21859179723306 QL 97.21859179723307 diff -1.42e-14
+ZC-SHORT,ytm,MATCH,,ours 0.07465534406380867 QL 0.07465534406381373 diff -5.07e-15
+HOL-ACT360,schedule_dates,MATCH,,"ours [datetime.date(2025, 7, 26), datetime.date(2026, 1, 26), datetime.date(2026, 7, 26), datetime.date(2027, 1, 26)].. QL [datetime.date(2025, 7, 26), datetime.date(2026, 1, 26), datetime.date(2026, 7, 26), datetime.date(2027, 1, 26)].."
+HOL-ACT360,payment_dates,MATCH,,
+HOL-ACT360,coupon_amounts,MATCH,,max rel diff 1.74e-15
+HOL-ACT360,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+HOL-ACT360,accrued,MATCH,,ours 3.833333333333334 QL 3.833333333333333
+HOL-ACT360,dirty_per_100,MATCH,,ours 106.38894159210423 QL 106.38894159210425 diff -1.42e-14
+HOL-ACT360,clean_per_100,MATCH,,ours 102.5556082587709 QL 102.55560825877092 diff -1.42e-14
+HOL-ACT360,ytm,MATCH,,ours 0.07689059890992926 QL 0.07689059890992823 diff 1.03e-15
+LOW-COUPON,schedule_dates,MATCH,,"ours [datetime.date(2026, 12, 1), datetime.date(2027, 12, 1), datetime.date(2028, 12, 1), datetime.date(2029, 12, 1)].. QL [datetime.date(2026, 12, 1), datetime.date(2027, 12, 1), datetime.date(2028, 12, 1), datetime.date(2029, 12, 1)].."
+LOW-COUPON,payment_dates,MATCH,,
+LOW-COUPON,coupon_amounts,MATCH,,max rel diff 2.13e-14
+LOW-COUPON,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+LOW-COUPON,accrued,MATCH,,ours 0.0136986301369863 QL 0.01369863013698236
+LOW-COUPON,dirty_per_100,MATCH,,ours 69.06499250782227 QL 69.06499250782223 diff 4.26e-14
+LOW-COUPON,clean_per_100,MATCH,,ours 69.05129387768528 QL 69.05129387768524 diff 4.26e-14
+LOW-COUPON,ytm,MATCH,,ours 0.08355341924275236 QL 0.08355341924275246 diff -9.71e-17
+ZERO-RATE-BULLET,schedule_dates,MATCH,,"ours [datetime.date(2026, 6, 15), datetime.date(2026, 12, 15), datetime.date(2027, 6, 15), datetime.date(2027, 12, 15)].. QL [datetime.date(2026, 6, 15), datetime.date(2026, 12, 15), datetime.date(2027, 6, 15), datetime.date(2027, 12, 15)].."
+ZERO-RATE-BULLET,payment_dates,MATCH,,
+ZERO-RATE-BULLET,coupon_amounts,MATCH,,max rel diff 0.00e+00
+ZERO-RATE-BULLET,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+ZERO-RATE-BULLET,accrued,MATCH,,ours 0.0 QL 0.0
+ZERO-RATE-BULLET,dirty_per_100,MATCH,,ours 89.06982012553438 QL 89.06982012553439 diff -1.42e-14
+ZERO-RATE-BULLET,clean_per_100,MATCH,,ours 89.06982012553438 QL 89.06982012553439 diff -1.42e-14
+ZERO-RATE-BULLET,ytm,MATCH,,ours 0.0780206973780037 QL 0.07802069737800474 diff -1.04e-15
+LONG-30Y,schedule_dates,MATCH,,"ours [datetime.date(2026, 6, 15), datetime.date(2026, 12, 15), datetime.date(2027, 6, 15), datetime.date(2027, 12, 15)].. QL [datetime.date(2026, 6, 15), datetime.date(2026, 12, 15), datetime.date(2027, 6, 15), datetime.date(2027, 12, 15)].."
+LONG-30Y,payment_dates,MATCH,,
+LONG-30Y,coupon_amounts,MATCH,,max rel diff 8.08e-16
+LONG-30Y,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+LONG-30Y,accrued,MATCH,,ours 3.521311475409836 QL 3.521311475409839
+LONG-30Y,dirty_per_100,MATCH,,ours 88.50153377616523 QL 88.50153377616525 diff -1.42e-14
+LONG-30Y,clean_per_100,MATCH,,ours 84.98022230075539 QL 84.9802223007554 diff -1.42e-14
+LONG-30Y,ytm,MATCH,,ours 0.08603573430023394 QL 0.0860357343002337 diff 2.36e-16
+SOV-DF-QTR,schedule_dates,MATCH,,"ours [datetime.date(2025, 9, 10), datetime.date(2025, 12, 10), datetime.date(2026, 3, 10), datetime.date(2026, 6, 10)].. QL [datetime.date(2025, 9, 10), datetime.date(2025, 12, 10), datetime.date(2026, 3, 10), datetime.date(2026, 6, 10)].."
+SOV-DF-QTR,payment_dates,MATCH,,
+SOV-DF-QTR,coupon_amounts,MATCH,,max rel diff 5.12e-15
+SOV-DF-QTR,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+SOV-DF-QTR,accrued,MATCH,,ours 0.022916666666666665 QL 0.02291666666667247
+SOV-DF-QTR,dirty_per_100,MATCH,,ours 105.33705573778789 QL 105.33705573778776 diff 1.28e-13
+SOV-DF-QTR,clean_per_100,MATCH,,ours 105.31413907112122 QL 105.31413907112109 diff 1.28e-13
+SOV-DF-QTR,ytm,MATCH,,ours 0.06630019702645605 QL 0.06630019702645593 diff 1.25e-16
+SOV-DF-ANN,schedule_dates,MATCH,,"ours [datetime.date(2026, 1, 15), datetime.date(2027, 1, 15), datetime.date(2028, 1, 15), datetime.date(2029, 1, 15)].. QL [datetime.date(2026, 1, 15), datetime.date(2027, 1, 15), datetime.date(2028, 1, 15), datetime.date(2029, 1, 15)].."
+SOV-DF-ANN,payment_dates,MATCH,,
+SOV-DF-ANN,coupon_amounts,MATCH,,max rel diff 1.27e-15
+SOV-DF-ANN,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+SOV-DF-ANN,accrued,MATCH,,ours 6.238356164383561 QL 6.238356164383551
+SOV-DF-ANN,dirty_per_100,MATCH,,ours 103.92791204899525 QL 103.9279120489952 diff 5.68e-14
+SOV-DF-ANN,clean_per_100,MATCH,,ours 97.68955588461169 QL 97.68955588461165 diff 4.26e-14
+SOV-DF-ANN,ytm,MATCH,,ours 0.07246836776810144 QL 0.07246836776810128 diff 1.53e-16
+PREMIUM-105,schedule_dates,MATCH,,"ours [datetime.date(2026, 4, 1), datetime.date(2026, 10, 1), datetime.date(2027, 4, 1), datetime.date(2027, 10, 1)].. QL [datetime.date(2026, 4, 1), datetime.date(2026, 10, 1), datetime.date(2027, 4, 1), datetime.date(2027, 10, 1)].."
+PREMIUM-105,payment_dates,MATCH,,
+PREMIUM-105,coupon_amounts,MATCH,,max rel diff 2.74e-15
+PREMIUM-105,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+PREMIUM-105,accrued,MATCH,,ours 1.5561643835616439 QL 1.5561643835616537
+PREMIUM-105,dirty_per_100,MATCH,,ours 104.71030384333557 QL 104.71030384333557 diff 0.00e+00
+PREMIUM-105,clean_per_100,MATCH,,ours 103.15413945977393 QL 103.15413945977392 diff 1.42e-14
+PREMIUM-105,ytm,MATCH,,ours 0.08104843765628807 QL 0.08104843765628865 diff -5.83e-16
+BIG-NOTIONAL,schedule_dates,MATCH,,"ours [datetime.date(2026, 10, 15), datetime.date(2027, 4, 15), datetime.date(2027, 10, 15), datetime.date(2028, 4, 15)].. QL [datetime.date(2026, 10, 15), datetime.date(2027, 4, 15), datetime.date(2027, 10, 15), datetime.date(2028, 4, 15)].."
+BIG-NOTIONAL,payment_dates,MATCH,,
+BIG-NOTIONAL,coupon_amounts,MATCH,,max rel diff 5.81e-16
+BIG-NOTIONAL,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+BIG-NOTIONAL,accrued,MATCH,,ours 1.2057692307692307 QL 1.2057692307692267
+BIG-NOTIONAL,dirty_per_100,MATCH,,ours 100.58269132384191 QL 100.58269132384189 diff 2.84e-14
+BIG-NOTIONAL,clean_per_100,MATCH,,ours 99.37692209307268 QL 99.37692209307266 diff 1.42e-14
+BIG-NOTIONAL,ytm,MATCH,,ours 0.07932659170478515 QL 0.07932659170478519 diff -4.16e-17
+SMALL-NOTIONAL,schedule_dates,MATCH,,"ours [datetime.date(2026, 5, 20), datetime.date(2026, 8, 20), datetime.date(2026, 11, 20), datetime.date(2027, 2, 20)].. QL [datetime.date(2026, 5, 20), datetime.date(2026, 8, 20), datetime.date(2026, 11, 20), datetime.date(2027, 2, 20)].."
+SMALL-NOTIONAL,payment_dates,MATCH,,
+SMALL-NOTIONAL,coupon_amounts,MATCH,,max rel diff 8.67e-18
+SMALL-NOTIONAL,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+SMALL-NOTIONAL,accrued,MATCH,,ours 0.46666666666666673 QL 0.4666666666666597
+SMALL-NOTIONAL,dirty_per_100,MATCH,,ours 100.82701261211847 QL 100.82701261211847 diff 0.00e+00
+SMALL-NOTIONAL,clean_per_100,MATCH,,ours 100.3603459454518 QL 100.36034594545181 diff -1.42e-14
+SMALL-NOTIONAL,ytm,MATCH,,ours 0.0770402244130999 QL 0.0770402244131001 diff -1.94e-16
+MTH-EOM-ICMA,schedule_dates,MATCH,,"ours [datetime.date(2026, 2, 28), datetime.date(2026, 3, 31), datetime.date(2026, 4, 30), datetime.date(2026, 5, 31)].. QL [datetime.date(2026, 2, 28), datetime.date(2026, 3, 31), datetime.date(2026, 4, 30), datetime.date(2026, 5, 31)].."
+MTH-EOM-ICMA,payment_dates,MATCH,,
+MTH-EOM-ICMA,coupon_amounts,MATCH,,max rel diff 4.05e-15
+MTH-EOM-ICMA,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+MTH-EOM-ICMA,accrued,MATCH,,ours 0.20698924731182797 QL 0.20698924731181734
+MTH-EOM-ICMA,dirty_per_100,MATCH,,ours 99.65081722055767 QL 99.6508172205577 diff -2.84e-14
+MTH-EOM-ICMA,clean_per_100,MATCH,,ours 99.44382797324585 QL 99.44382797324587 diff -2.84e-14
+MTH-EOM-ICMA,ytm,MATCH,,ours 0.0754315711540737 QL 0.0754315711540755 diff -1.80e-15
+MATURING-SOON,schedule_dates,MATCH,,"ours [datetime.date(2026, 7, 15), datetime.date(2027, 1, 15)].. QL [datetime.date(2026, 7, 15), datetime.date(2027, 1, 15)].."
+MATURING-SOON,payment_dates,MATCH,,
+MATURING-SOON,coupon_amounts,MATCH,,max rel diff 1.13e-16
+MATURING-SOON,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+MATURING-SOON,accrued,MATCH,,ours 2.449315068493151 QL 2.449315068493152
+MATURING-SOON,dirty_per_100,MATCH,,ours 102.31581379138414 QL 102.31581379138414 diff 0.00e+00
+MATURING-SOON,clean_per_100,MATCH,,ours 99.866498722891 QL 99.866498722891 diff 0.00e+00
+MATURING-SOON,ytm,MATCH,,ours 0.07331169298186095 QL 0.07331169298184728 diff 1.37e-14
+HOL-ZERO,payment_dates,MATCH,,
+HOL-ZERO,coupon_amounts,MATCH,,max rel diff 0.00e+00
+HOL-ZERO,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+HOL-ZERO,accrued,MATCH,,ours 0.0 QL 0.0
+HOL-ZERO,dirty_per_100,MATCH,,ours 92.44970825366013 QL 92.44970825366013 diff 0.00e+00
+HOL-ZERO,clean_per_100,MATCH,,ours 92.44970825366013 QL 92.44970825366013 diff 0.00e+00
+HOL-ZERO,ytm,MATCH,,ours 0.07810898847635789 QL 0.07810898847635749 diff 4.02e-16
+X-MTH-LONGSTUB-EOM,schedule_dates,MATCH,,"ours [datetime.date(2026, 10, 15), datetime.date(2026, 11, 30), datetime.date(2026, 12, 31), datetime.date(2027, 1, 31)].. QL [datetime.date(2026, 10, 15), datetime.date(2026, 11, 30), datetime.date(2026, 12, 31), datetime.date(2027, 1, 31)].."
+X-MTH-LONGSTUB-EOM,payment_dates,MATCH,,
+X-MTH-LONGSTUB-EOM,coupon_amounts,MATCH,,max rel diff 1.02e-14
+X-MTH-LONGSTUB-EOM,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+X-MTH-LONGSTUB-EOM,accrued,MATCH,,ours 0.23655913978494625 QL 0.23655913978495316
+X-MTH-LONGSTUB-EOM,dirty_per_100,MATCH,,ours 100.55713892535935 QL 100.55713892535933 diff 2.84e-14
+X-MTH-LONGSTUB-EOM,clean_per_100,MATCH,,ours 100.32057978557441 QL 100.32057978557437 diff 4.26e-14
+X-MTH-LONGSTUB-EOM,ytm,MATCH,,ours 0.07221643264878011 QL 0.07221643264877746 diff 2.65e-15
+X-QTR-SHORTSTUB,schedule_dates,MATCH,,"ours [datetime.date(2026, 11, 3), datetime.date(2026, 12, 15), datetime.date(2027, 3, 15), datetime.date(2027, 6, 15)].. QL [datetime.date(2026, 11, 3), datetime.date(2026, 12, 15), datetime.date(2027, 3, 15), datetime.date(2027, 6, 15)].."
+X-QTR-SHORTSTUB,payment_dates,MATCH,,
+X-QTR-SHORTSTUB,coupon_amounts,MATCH,,max rel diff 8.28e-15
+X-QTR-SHORTSTUB,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+X-QTR-SHORTSTUB,accrued,MATCH,,ours 0.8351648351648351 QL 0.8351648351648366
+X-QTR-SHORTSTUB,dirty_per_100,MATCH,,ours 101.24753789663427 QL 101.24753789663427 diff 0.00e+00
+X-QTR-SHORTSTUB,clean_per_100,MATCH,,ours 100.41237306146944 QL 100.41237306146944 diff 0.00e+00
+X-QTR-SHORTSTUB,ytm,MATCH,,ours 0.07658646102449743 QL 0.07658646102449791 diff -4.86e-16
+X-ANN-LONGSTUB,schedule_dates,MATCH,,"ours [datetime.date(2026, 1, 20), datetime.date(2027, 6, 15), datetime.date(2028, 6, 15), datetime.date(2029, 6, 15)].. QL [datetime.date(2026, 1, 20), datetime.date(2027, 6, 15), datetime.date(2028, 6, 15), datetime.date(2029, 6, 15)].."
+X-ANN-LONGSTUB,payment_dates,MATCH,,
+X-ANN-LONGSTUB,coupon_amounts,MATCH,,max rel diff 9.09e-16
+X-ANN-LONGSTUB,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+X-ANN-LONGSTUB,accrued,MATCH,,ours 7.123287671232877 QL 7.12328767123287
+X-ANN-LONGSTUB,dirty_per_100,MATCH,,ours 106.34231273184928 QL 106.34231273184928 diff 0.00e+00
+X-ANN-LONGSTUB,clean_per_100,MATCH,,ours 99.2190250606164 QL 99.2190250606164 diff 0.00e+00
+X-ANN-LONGSTUB,ytm,MATCH,,ours 0.08176694685974457 QL 0.08176694685974462 diff -4.16e-17
+X-SEMI-30E-EOM,schedule_dates,MATCH,,"ours [datetime.date(2026, 2, 28), datetime.date(2026, 8, 31), datetime.date(2027, 2, 28), datetime.date(2027, 8, 31)].. QL [datetime.date(2026, 2, 28), datetime.date(2026, 8, 31), datetime.date(2027, 2, 28), datetime.date(2027, 8, 31)].."
+X-SEMI-30E-EOM,payment_dates,MATCH,,
+X-SEMI-30E-EOM,coupon_amounts,MATCH,,max rel diff 2.38e-15
+X-SEMI-30E-EOM,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+X-SEMI-30E-EOM,accrued,MATCH,,ours 2.2444444444444445 QL 2.244444444444449
+X-SEMI-30E-EOM,dirty_per_100,MATCH,,ours 102.07180576632214 QL 102.07180576632214 diff 0.00e+00
+X-SEMI-30E-EOM,clean_per_100,MATCH,,ours 99.82736132187769 QL 99.82736132187769 diff 0.00e+00
+X-SEMI-30E-EOM,ytm,MATCH,,ours 0.08044813685987501 QL 0.08044813685987492 diff 8.33e-17
+X-ISDA-LEAP,schedule_dates,MATCH,,"ours [datetime.date(2025, 8, 31), datetime.date(2026, 2, 28), datetime.date(2026, 8, 31), datetime.date(2027, 2, 28)].. QL [datetime.date(2025, 8, 31), datetime.date(2026, 2, 28), datetime.date(2026, 8, 31), datetime.date(2027, 2, 28)].."
+X-ISDA-LEAP,payment_dates,MATCH,,
+X-ISDA-LEAP,coupon_amounts,MATCH,,max rel diff 1.63e-15
+X-ISDA-LEAP,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+X-ISDA-LEAP,accrued,MATCH,,ours 2.2356164383561645 QL 2.235616438356169
+X-ISDA-LEAP,dirty_per_100,MATCH,,ours 102.3767279274031 QL 102.37672792740311 diff -1.42e-14
+X-ISDA-LEAP,clean_per_100,MATCH,,ours 100.14111148904692 QL 100.14111148904693 diff -1.42e-14
+X-ISDA-LEAP,ytm,MATCH,,ours 0.0792500514050236 QL 0.07925005140502424 diff -6.38e-16
+X-A360-PRECEDING,schedule_dates,MATCH,,"ours [datetime.date(2025, 3, 15), datetime.date(2025, 9, 15), datetime.date(2026, 3, 15), datetime.date(2026, 9, 15)].. QL [datetime.date(2025, 3, 15), datetime.date(2025, 9, 15), datetime.date(2026, 3, 15), datetime.date(2026, 9, 15)].."
+X-A360-PRECEDING,payment_dates,MATCH,,
+X-A360-PRECEDING,coupon_amounts,MATCH,,max rel diff 2.14e-15
+X-A360-PRECEDING,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+X-A360-PRECEDING,accrued,MATCH,,ours 1.9333333333333331 QL 1.9333333333333422
+X-A360-PRECEDING,dirty_per_100,MATCH,,ours 101.97472603832885 QL 101.97472603832885 diff 0.00e+00
+X-A360-PRECEDING,clean_per_100,MATCH,,ours 100.04139270499553 QL 100.04139270499552 diff 1.42e-14
+X-A360-PRECEDING,ytm,MATCH,,ours 0.0809892752054759 QL 0.08098927520547675 diff -8.47e-16
+X-UNADJ,schedule_dates,MATCH,,"ours [datetime.date(2025, 3, 15), datetime.date(2025, 9, 15), datetime.date(2026, 3, 15), datetime.date(2026, 9, 15)].. QL [datetime.date(2025, 3, 15), datetime.date(2025, 9, 15), datetime.date(2026, 3, 15), datetime.date(2026, 9, 15)].."
+X-UNADJ,payment_dates,MATCH,,
+X-UNADJ,coupon_amounts,MATCH,,max rel diff 9.09e-16
+X-UNADJ,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+X-UNADJ,accrued,MATCH,,ours 1.9226519337016574 QL 1.9226519337016468
+X-UNADJ,dirty_per_100,MATCH,,ours 101.54247163794004 QL 101.54247163794007 diff -2.84e-14
+X-UNADJ,clean_per_100,MATCH,,ours 99.61981970423838 QL 99.61981970423842 diff -4.26e-14
+X-UNADJ,ytm,MATCH,,ours 0.08099574102069901 QL 0.08099574102069902 diff -1.39e-17
+X-PREMIUM,schedule_dates,MATCH,,"ours [datetime.date(2026, 6, 30), datetime.date(2026, 12, 31), datetime.date(2027, 6, 30), datetime.date(2027, 12, 31)].. QL [datetime.date(2026, 6, 30), datetime.date(2026, 12, 31), datetime.date(2027, 6, 30), datetime.date(2027, 12, 31)].."
+X-PREMIUM,payment_dates,MATCH,,
+X-PREMIUM,coupon_amounts,MATCH,,max rel diff 2.74e-15
+X-PREMIUM,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+X-PREMIUM,accrued,MATCH,,ours 3.594520547945205 QL 3.5945205479452014
+X-PREMIUM,dirty_per_100,MATCH,,ours 106.59497676333885 QL 106.59497676333888 diff -2.84e-14
+X-PREMIUM,clean_per_100,MATCH,,ours 103.00045621539365 QL 103.00045621539368 diff -2.84e-14
+X-PREMIUM,ytm,MATCH,,ours 0.08125026579761437 QL 0.08125026579761466 diff -2.91e-16
+X-SETTLE-T2,schedule_dates,MATCH,,"ours [datetime.date(2026, 5, 10), datetime.date(2026, 11, 10), datetime.date(2027, 5, 10), datetime.date(2027, 11, 10)].. QL [datetime.date(2026, 5, 10), datetime.date(2026, 11, 10), datetime.date(2027, 5, 10), datetime.date(2027, 11, 10)].."
+X-SETTLE-T2,payment_dates,MATCH,,
+X-SETTLE-T2,coupon_amounts,MATCH,,max rel diff 9.09e-16
+X-SETTLE-T2,settlement_date,MATCH,,ours 2026-12-14 QL 2026-12-14
+X-SETTLE-T2,accrued,MATCH,,ours 0.7513812154696132 QL 0.7513812154696042
+X-SETTLE-T2,dirty_per_100,MATCH,,ours 99.94242268583953 QL 99.94242268583955 diff -1.42e-14
+X-SETTLE-T2,clean_per_100,MATCH,,ours 99.19104147036991 QL 99.19104147036994 diff -2.84e-14
+X-SETTLE-T2,ytm,MATCH,,ours 0.08181397018091245 QL 0.08181397018091241 diff 4.16e-17
+X-SETTLE-T0,schedule_dates,MATCH,,"ours [datetime.date(2026, 5, 10), datetime.date(2026, 11, 10), datetime.date(2027, 5, 10), datetime.date(2027, 11, 10)].. QL [datetime.date(2026, 5, 10), datetime.date(2026, 11, 10), datetime.date(2027, 5, 10), datetime.date(2027, 11, 10)].."
+X-SETTLE-T0,payment_dates,MATCH,,
+X-SETTLE-T0,coupon_amounts,MATCH,,max rel diff 9.09e-16
+X-SETTLE-T0,settlement_date,MATCH,,ours 2026-12-10 QL 2026-12-10
+X-SETTLE-T0,accrued,MATCH,,ours 0.6629834254143646 QL 0.6629834254143541
+X-SETTLE-T0,dirty_per_100,MATCH,,ours 99.86359511030558 QL 99.86359511030561 diff -2.84e-14
+X-SETTLE-T0,clean_per_100,MATCH,,ours 99.20061168489121 QL 99.20061168489126 diff -4.26e-14
+X-SETTLE-T0,ytm,MATCH,,ours 0.08179308350632286 QL 0.08179308350632293 diff -6.94e-17
+X-ZC,payment_dates,MATCH,,
+X-ZC,coupon_amounts,MATCH,,max rel diff 0.00e+00
+X-ZC,settlement_date,MATCH,,ours 2026-12-11 QL 2026-12-11
+X-ZC,accrued,MATCH,,ours 0.0 QL 0.0
+X-ZC,dirty_per_100,MATCH,,ours 76.02153490668196 QL 76.02153490668196 diff 0.00e+00
+X-ZC,clean_per_100,MATCH,,ours 76.02153490668196 QL 76.02153490668196 diff 0.00e+00
+X-ZC,ytm,MATCH,,ours 0.0819794166107306 QL 0.08197941661073076 diff -1.53e-16
+G3b,coupon_amounts,UNSUPPORTED_BY_COMPARISON,QL_ICMA_STUB_REFERENCE_REANCHORED_AT_FIRST_COUPON,ours 9.89247311827957 (23/186) vs QL 9.462365591397903

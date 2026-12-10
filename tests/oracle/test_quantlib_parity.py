@@ -48,12 +48,14 @@ def _require_quantlib():
     saved = ql.Settings.instance().evaluationDate
     yield
     ql.Settings.instance().evaluationDate = saved
-    out = ROOT / "results" / "oracle_matrix.csv"
-    out.parent.mkdir(exist_ok=True)
-    with open(out, "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["fixture", "layer", "status", "reason", "detail"])
-        w.writeheader()
-        w.writerows(MATRIX)
+    # Only persist the tracked evidence matrix on a full-module oracle run, never on targeted -k runs.
+    if len(MATRIX) >= 280:
+        out = ROOT / "results" / "oracle_matrix.csv"
+        out.parent.mkdir(exist_ok=True)
+        with open(out, "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=["fixture", "layer", "status", "reason", "detail"], lineterminator="\n")
+            w.writeheader()
+            w.writerows(MATRIX)
 
 
 def record(fixture, layer, status, detail="", reason=""):

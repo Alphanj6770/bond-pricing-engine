@@ -1,0 +1,37 @@
+BOND CORP-LONGSTUB   FIXED_RATE_BULLET   INR   notional 1,000,000.00
+  coupon 8% p.a., 2x/year, day count ACT_ACT_ICMA, EOM=False, first_coupon_date=2026-12-15
+  accrual start 2026-03-01, maturity 2029-06-15, redemption 100.0%
+  calendar WEEKEND_ONLY, payment convention FOLLOWING (accrual dates stay unadjusted)
+
+MARKET  curve INR_CORPORATE_AA (CONTINUOUS_ZERO_RATE), valuation 2026-12-10
+SETTLEMENT 2026-12-11  (flows paid on/before this date belong to the seller)
+
+SCHEDULE   # kind        accrual_start  accrual_end   payment_date  factor (exact)    coupon        live
+           1  LONG_STUB   2026-03-01    2026-12-15    2026-12-15    72/91              63,296.7033  yes
+              ICMA reference periods: [2025-12-15, 2026-06-15); [2026-06-15, 2026-12-15)
+           2  REGULAR     2026-12-15    2027-06-15    2027-06-15    1/2                40,000.0000  yes
+           3  REGULAR     2027-06-15    2027-12-15    2027-12-15    1/2                40,000.0000  yes
+           4  REGULAR     2027-12-15    2028-06-15    2028-06-15    1/2                40,000.0000  yes
+           5  REGULAR     2028-06-15    2028-12-15    2028-12-15    1/2                40,000.0000  yes
+           6  REGULAR     2028-12-15    2029-06-15    2029-06-15    1/2                40,000.0000  yes
+
+ACCRUED INTEREST
+  current period [2026-03-01, 2026-12-15); accrued from 2026-03-01 to 2026-12-11
+    reference [2025-12-15, 2026-06-15): 106 days / (2 x 182) = 53/182
+    reference [2026-06-15, 2026-12-15): 179 days / (2 x 183) = 179/366
+  year fraction = 12994/16653 = 0.7802798295
+  accrued = 1,000,000.00 x 0.08 x 0.7802798295 = 62,422.386357
+
+DISCOUNTING   D_v(s) = exp(-0.0001972603) = 0.9998027592   (flows are discounted FROM settlement: D_s(d) = D_v(d)/D_v(s))
+   payment_date      amount          D_v(d)        D_s(d)          PV
+   2026-12-15       63,296.7033  0.9990141849  0.9992112701     63,246.779295
+   2027-06-15       40,000.0000  0.9637053945  0.9638955140     38,555.820562
+   2027-12-15       40,000.0000  0.9267337116  0.9269165373     37,076.661493
+   2028-06-15       40,000.0000  0.8905225192  0.8906982013     35,627.928050
+   2028-12-15       40,000.0000  0.8557262430  0.8558950604     34,235.802417
+   2029-06-15    1,040,000.0000  0.8224687127  0.8226309691    855,536.207894
+
+PRICE   dirty = sum of PVs = 1,064,279.199711
+        clean = dirty - accrued = 1,064,279.199711 - 62,422.386357 = 1,001,856.813354
+        per 100: dirty 106.4279199711   clean 100.1856813354
+REFERENCE (Decimal, 50 digits): dirty per 100 = 106.42791997105280802918;  |float64 - reference| = 1.42e-14

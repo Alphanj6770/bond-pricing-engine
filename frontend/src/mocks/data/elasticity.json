@@ -1,0 +1,333 @@
+{
+  "model": "log(Q) ~ bond fixed effects + log(clean_price_per_100) + market_rate + liquidity_score",
+  "price_basis": "CLEAN_PER_100",
+  "data_source": "synthetic_exogenous_beta_-1.5",
+  "n_used": 400,
+  "n_excluded": {},
+  "n_bonds": 4,
+  "elasticity": -1.284524440570644,
+  "standard_error_hc3": 0.33207775740016304,
+  "ci_95": [
+    -1.9373954932166162,
+    -0.6316533879246717
+  ],
+  "t_stat": -3.8681435656130256,
+  "t_stat_reason": null,
+  "df": 393,
+  "r_squared": 0.6450535548619116,
+  "condition_number": 350.5770473309984,
+  "max_leverage": 0.0362886742640873,
+  "identification_assumption": "beta is the conditional association between log quantity and log clean price given bond fixed effects and the listed controls. It estimates a causal demand elasticity only if price variation is exogenous (e.g. randomised quotes). Errors are assumed independent across observations; HC3 does not correct for serial/cross-sectional dependence or endogeneity.",
+  "warnings": [
+    "beta is an association, not a proven causal elasticity (see identification_assumption)"
+  ],
+  "scenario_results": [
+    {
+      "bond_id": "CORP-2029-001",
+      "price_change_pct": -2.0,
+      "new_price_per_100": 98.20357489504258,
+      "demand_ratio": 1.0262905269309146,
+      "demand_change_pct": 2.6290526930914604
+    },
+    {
+      "bond_id": "CORP-2029-001",
+      "price_change_pct": -1.0,
+      "new_price_per_100": 99.20565218988996,
+      "demand_ratio": 1.012993594591523,
+      "demand_change_pct": 1.299359459152294
+    },
+    {
+      "bond_id": "CORP-2029-001",
+      "price_change_pct": 1.0,
+      "new_price_per_100": 101.2098067795847,
+      "demand_ratio": 0.987299892573941,
+      "demand_change_pct": -1.2700107426058982
+    },
+    {
+      "bond_id": "CORP-2029-001",
+      "price_change_pct": 2.0,
+      "new_price_per_100": 102.21188407443208,
+      "demand_ratio": 0.974883834924681,
+      "demand_change_pct": -2.5116165075318997
+    },
+    {
+      "bond_id": "CORP-ANN-ISDA",
+      "price_change_pct": -2.0,
+      "new_price_per_100": 95.28448953889162,
+      "demand_ratio": 1.0262905269309146,
+      "demand_change_pct": 2.6290526930914604
+    },
+    {
+      "bond_id": "CORP-ANN-ISDA",
+      "price_change_pct": -1.0,
+      "new_price_per_100": 96.25678024847214,
+      "demand_ratio": 1.012993594591523,
+      "demand_change_pct": 1.299359459152294
+    },
+    {
+      "bond_id": "CORP-ANN-ISDA",
+      "price_change_pct": 1.0,
+      "new_price_per_100": 98.20136166763321,
+      "demand_ratio": 0.987299892573941,
+      "demand_change_pct": -1.2700107426058982
+    },
+    {
+      "bond_id": "CORP-ANN-ISDA",
+      "price_change_pct": 2.0,
+      "new_price_per_100": 99.17365237721373,
+      "demand_ratio": 0.974883834924681,
+      "demand_change_pct": -2.5116165075318997
+    },
+    {
+      "bond_id": "CORP-LONGSTUB",
+      "price_change_pct": -2.0,
+      "new_price_per_100": 98.18196770866412,
+      "demand_ratio": 1.0262905269309146,
+      "demand_change_pct": 2.6290526930914604
+    },
+    {
+      "bond_id": "CORP-LONGSTUB",
+      "price_change_pct": -1.0,
+      "new_price_per_100": 99.18382452201784,
+      "demand_ratio": 1.012993594591523,
+      "demand_change_pct": 1.299359459152294
+    },
+    {
+      "bond_id": "CORP-LONGSTUB",
+      "price_change_pct": 1.0,
+      "new_price_per_100": 101.18753814872527,
+      "demand_ratio": 0.987299892573941,
+      "demand_change_pct": -1.2700107426058982
+    },
+    {
+      "bond_id": "CORP-LONGSTUB",
+      "price_change_pct": 2.0,
+      "new_price_per_100": 102.18939496207899,
+      "demand_ratio": 0.974883834924681,
+      "demand_change_pct": -2.5116165075318997
+    },
+    {
+      "bond_id": "CORP-SEMI-365",
+      "price_change_pct": -2.0,
+      "new_price_per_100": 99.33358230929348,
+      "demand_ratio": 1.0262905269309146,
+      "demand_change_pct": 2.6290526930914604
+    },
+    {
+      "bond_id": "CORP-SEMI-365",
+      "price_change_pct": -1.0,
+      "new_price_per_100": 100.34719029204136,
+      "demand_ratio": 1.012993594591523,
+      "demand_change_pct": 1.299359459152294
+    },
+    {
+      "bond_id": "CORP-SEMI-365",
+      "price_change_pct": 1.0,
+      "new_price_per_100": 102.37440625753716,
+      "demand_ratio": 0.987299892573941,
+      "demand_change_pct": -1.2700107426058982
+    },
+    {
+      "bond_id": "CORP-SEMI-365",
+      "price_change_pct": 2.0,
+      "new_price_per_100": 103.38801424028505,
+      "demand_ratio": 0.974883834924681,
+      "demand_change_pct": -2.5116165075318997
+    }
+  ],
+  "rate_bridge": [
+    {
+      "shock": "+1 bp curve rate",
+      "demand_change_pct_linear": 0.024936863594158545,
+      "d_ln_q_d_rate": 2.4936863594158547,
+      "duration_used": 1.8750269691848296,
+      "caveat": "model-implied association from the fitted elasticity; not a causal estimate unless price variation is exogenous",
+      "bond_id": "CORP-2029-001",
+      "clean_price_per_100": 100.20772948473733,
+      "curve_duration": 1.8750269691848296
+    },
+    {
+      "shock": "+1 bp curve rate",
+      "demand_change_pct_linear": 0.048886658433990746,
+      "d_ln_q_d_rate": 4.888665843399075,
+      "duration_used": 3.5996584331880337,
+      "caveat": "model-implied association from the fitted elasticity; not a causal estimate unless price variation is exogenous",
+      "bond_id": "CORP-ANN-ISDA",
+      "clean_price_per_100": 97.22907095805267,
+      "curve_duration": 3.5996584331880337
+    },
+    {
+      "shock": "+1 bp curve rate",
+      "demand_change_pct_linear": 0.029874380885033247,
+      "d_ln_q_d_rate": 2.9874380885033247,
+      "duration_used": 2.1893067872240546,
+      "caveat": "model-implied association from the fitted elasticity; not a causal estimate unless price variation is exogenous",
+      "bond_id": "CORP-LONGSTUB",
+      "clean_price_per_100": 100.18568133537156,
+      "curve_duration": 2.1893067872240546
+    },
+    {
+      "shock": "+1 bp curve rate",
+      "demand_change_pct_linear": 0.05980796375137793,
+      "d_ln_q_d_rate": 5.980796375137793,
+      "duration_used": 4.549425731603707,
+      "caveat": "model-implied association from the fitted elasticity; not a causal estimate unless price variation is exogenous",
+      "bond_id": "CORP-SEMI-365",
+      "clean_price_per_100": 101.36079827478926,
+      "curve_duration": 4.549425731603707
+    }
+  ],
+  "yield_bridge": [
+    {
+      "shock": "+1 bp yield rate",
+      "demand_change_pct_linear": 0.023995792195479777,
+      "d_ln_q_d_rate": 2.3995792195479777,
+      "duration_used": 1.8042668976229623,
+      "caveat": "model-implied association from the fitted elasticity; not a causal estimate unless price variation is exogenous",
+      "bond_id": "CORP-2029-001",
+      "ytm": 0.0787158466706247
+    },
+    {
+      "shock": "+1 bp yield rate",
+      "demand_change_pct_linear": 0.045180677198998154,
+      "d_ln_q_d_rate": 4.518067719899816,
+      "duration_used": 3.326776893866004,
+      "caveat": "model-implied association from the fitted elasticity; not a causal estimate unless price variation is exogenous",
+      "bond_id": "CORP-ANN-ISDA",
+      "ytm": 0.08266566292199407
+    },
+    {
+      "shock": "+1 bp yield rate",
+      "demand_change_pct_linear": 0.02874299496157921,
+      "d_ln_q_d_rate": 2.874299496157921,
+      "duration_used": 2.106394579244923,
+      "caveat": "model-implied association from the fitted elasticity; not a causal estimate unless price variation is exogenous",
+      "bond_id": "CORP-LONGSTUB",
+      "ytm": 0.07910899266643268
+    },
+    {
+      "shock": "+1 bp yield rate",
+      "demand_change_pct_linear": 0.0575219442949137,
+      "d_ln_q_d_rate": 5.752194429491371,
+      "duration_used": 4.375534579224431,
+      "caveat": "model-implied association from the fitted elasticity; not a causal estimate unless price variation is exogenous",
+      "bond_id": "CORP-SEMI-365",
+      "ytm": 0.08193801719909476
+    }
+  ],
+  "bridge_unavailable": [],
+  "finite_curve_shocks": [
+    {
+      "bond_id": "CORP-2029-001",
+      "curve_shock_bp": -100,
+      "clean_price_per_100": 102.17274850731745,
+      "demand_ratio": 0.9753635191744496,
+      "demand_change_pct": -2.4636480825550313
+    },
+    {
+      "bond_id": "CORP-2029-001",
+      "curve_shock_bp": -25,
+      "clean_price_per_100": 100.695292515496,
+      "demand_ratio": 0.9937846674821614,
+      "demand_change_pct": -0.6215332517838592
+    },
+    {
+      "bond_id": "CORP-2029-001",
+      "curve_shock_bp": 25,
+      "clean_price_per_100": 99.72260681613325,
+      "demand_ratio": 1.006253172749617,
+      "demand_change_pct": 0.6253172749616888
+    },
+    {
+      "bond_id": "CORP-2029-001",
+      "curve_shock_bp": 100,
+      "clean_price_per_100": 98.28175752545229,
+      "demand_ratio": 1.0252419485600304,
+      "demand_change_pct": 2.524194856003041
+    },
+    {
+      "bond_id": "CORP-ANN-ISDA",
+      "curve_shock_bp": -100,
+      "clean_price_per_100": 101.00535618805851,
+      "demand_ratio": 0.9522332557566895,
+      "demand_change_pct": -4.776674424331049
+    },
+    {
+      "bond_id": "CORP-ANN-ISDA",
+      "curve_shock_bp": -25,
+      "clean_price_per_100": 98.1588572140313,
+      "demand_ratio": 0.9878490832503175,
+      "demand_change_pct": -1.2150916749682448
+    },
+    {
+      "bond_id": "CORP-ANN-ISDA",
+      "curve_shock_bp": 25,
+      "clean_price_per_100": 96.30864418875836,
+      "demand_ratio": 1.0122929205411806,
+      "demand_change_pct": 1.229292054118048
+    },
+    {
+      "bond_id": "CORP-ANN-ISDA",
+      "curve_shock_bp": 100,
+      "clean_price_per_100": 93.60255796431656,
+      "demand_ratio": 1.0500390909915025,
+      "demand_change_pct": 5.003909099150248
+    },
+    {
+      "bond_id": "CORP-LONGSTUB",
+      "curve_shock_bp": -100,
+      "clean_price_per_100": 102.54429099114738,
+      "demand_ratio": 0.9705520105811358,
+      "demand_change_pct": -2.9447989418864147
+    },
+    {
+      "bond_id": "CORP-LONGSTUB",
+      "curve_shock_bp": -25,
+      "clean_price_per_100": 100.76996471999009,
+      "demand_ratio": 0.9925582354822058,
+      "demand_change_pct": -0.7441764517794227
+    },
+    {
+      "bond_id": "CORP-LONGSTUB",
+      "curve_shock_bp": 25,
+      "clean_price_per_100": 99.60494058398224,
+      "demand_ratio": 1.0074955476791168,
+      "demand_change_pct": 0.7495547679116757
+    },
+    {
+      "bond_id": "CORP-LONGSTUB",
+      "curve_shock_bp": 100,
+      "clean_price_per_100": 97.88375653586588,
+      "demand_ratio": 1.030308564810959,
+      "demand_change_pct": 3.030856481095884
+    },
+    {
+      "bond_id": "CORP-SEMI-365",
+      "curve_shock_bp": -100,
+      "clean_price_per_100": 106.20695781134921,
+      "demand_ratio": 0.9417726175544573,
+      "demand_change_pct": -5.822738244554273
+    },
+    {
+      "bond_id": "CORP-SEMI-365",
+      "curve_shock_bp": -25,
+      "clean_price_per_100": 102.54846179526997,
+      "demand_ratio": 0.9851478778621233,
+      "demand_change_pct": -1.4852122137876658
+    },
+    {
+      "bond_id": "CORP-SEMI-365",
+      "curve_shock_bp": 25,
+      "clean_price_per_100": 100.18869124381693,
+      "demand_ratio": 1.015052586882816,
+      "demand_change_pct": 1.5052586882815995
+    },
+    {
+      "bond_id": "CORP-SEMI-365",
+      "curve_shock_bp": 100,
+      "clean_price_per_100": 96.76360224083203,
+      "demand_ratio": 1.061435079993033,
+      "demand_change_pct": 6.1435079993032895
+    }
+  ]
+}

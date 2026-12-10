@@ -3,10 +3,8 @@
 Every entry below is a defect that actually occurred and was reproduced; none are hypothetical.
 
 ## Tools used
-- Claude Code (Anthropic CLI/IDE agent). Models used across the session: Claude Fable 5.2, Claude Opus 5.5, Claude Sonnet 5.5.
-- Used for: drafting and revising the specification (`FINAL_PLAN.md`), writing the implementation and tests, and reviewing its own earlier output.
-- A separate review pass (`PLAN2.md` and follow-up comments) found several of the specification errors below. Each was reproduced with
-  standalone arithmetic before any change was made.
+- **Claude Code** (Anthropic CLI/IDE agent; Claude models) and **Codex**: specification drafting, core `bondforge` implementation, golden/property/oracle tests, and specification reviews (`PLAN2.md` / `CHECK1.md`).
+- **Antigravity** (Google Deepmind IDE agent; Gemini models): thin `api/` HTTP wrapper, React + TypeScript + shadcn/ui workbench (`frontend/`), and full-stack review fixes (`REVIEW1.md`).
 - Not used: any LLM or network call in the pricing path.
 
 ## Specification-phase errors (AI-written plan text, found by review and reproduced numerically)
@@ -34,7 +32,7 @@ Every entry below is a defect that actually occurred and was reproduced; none ar
 ### A4. Incomplete float64 overflow/underflow argument
 - AI claim: intermediates stay below about 1e22. Wrong: settlement discounting uses a ratio D(d)/D(s) that DF quotes alone allow to reach 1e15.
   Positive coupon rates and redemption percentages had no minimum, so a redemption of `1e-404` converts to exactly 0.0.
-- Fix: explicit input bounds (coupon >= 1e-8, redemption >= 1%, shift limits) and a recomputed bound; see `FINAL_PLAN.md` section 2.
+- Fix: explicit input bounds (coupon >= 1e-8, redemption >= 1%, shift limits) and a recomputed bound; see the local design spec section 2.
 
 ## Implementation-phase errors (found by tests or the runtime verifier)
 
@@ -113,3 +111,20 @@ Every entry below is a defect that actually occurred and was reproduced; none ar
 ### C6. Specification claimed unconditional sign equality on clean price
 - Floating-point cancellation makes that false for tiny positive clean prices; the spec now uses the per-100 tolerance there and keeps exact checks only for structural zeros
   and strict positivity only for amounts, PVs and dirty prices.
+
+## Third review (`REVIEW1`): API wrapper and frontend defects
+
+### D1. Single oracle test overwrote `results/oracle_matrix.csv`
+- AI-written module fixture unconditionally overwrote `results/oracle_matrix.csv` on teardown with CRLF line endings; running a single `-k` test reduced the 290-line tracked matrix to 2 lines.
+- Fix: persist the matrix only on full-module runs (`len(MATRIX) >= 280`) with `lineterminator="\n"`.
+
+### D2. Calculation context mismatch between Price and Explain/Risk/Elasticity
+- Reproduced: `/api/price` used `settlement_date=2026-12-14` and `+50 bp` shift while `/api/explain` used the session's default settlement (`2026-12-11`) and `0 bp`, and `/api/risk` omitted `settlement_date`.
+- Fix: shared `(settlement_date, shift_bp)` context across `price`, `explain`, `risk`, `verify`, and `elasticity`, verified by `test_04_explain_curve_risk_verify_elasticity_and_context_alignment`.
+
+### D3. Sample-data identifiers hardcoded in UI logic
+- Portfolio analytics filtered out `"BIG-NOTIONAL"` and hardcoded `"Hand-trace CORP-LONGSTUB"`.
+- Fix: generic `firstStubBond` detection from `cashflows`, rank DV01 as returned, and group scatter series dynamically by `curve_id`.
+
+### D4. Expired session returned HTTP 422 instead of 404
+- An unknown or evicted session ID raised `ValidationError` (422). Fix: return HTTP `404` with `error_type: "SessionNotFoundError"`.

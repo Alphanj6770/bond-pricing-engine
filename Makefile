@@ -1,7 +1,7 @@
 PY ?= .venv/bin/python
 IMAGE ?= bondforge:latest
 
-.PHONY: run run-local test oracle benchmark montecarlo check clean venv
+.PHONY: run run-local test test-api test-frontend oracle benchmark montecarlo check clean venv serve web
 
 # One-command run: build the pinned image, then run the end-to-end demo inside it.
 run:
@@ -19,6 +19,12 @@ run-local:
 test:
 	$(PY) -m pytest -m "not oracle"
 
+test-api:
+	$(PY) -m pytest -q api/test_endpoints.py
+
+test-frontend:
+	cd frontend && npm test && npm run build
+
 oracle:
 	ORACLE_REQUIRED=1 $(PY) -m pytest -m oracle
 
@@ -28,10 +34,18 @@ benchmark:
 montecarlo:
 	$(PY) -m bondforge montecarlo
 
+serve:
+	$(PY) -m api
+
+web:
+	cd frontend && npm run dev
+
 check:
-	$(PY) -m ruff check src tests
-	$(PY) -m mypy
+	$(PY) -m ruff check src tests api
+	MYPYPATH=src $(PY) -m mypy src api --ignore-missing-imports
 	$(PY) -m pytest
+	$(PY) -m pytest -q api/test_endpoints.py
+	cd frontend && npm test && npm run build
 
 clean:
 	rm -rf results/* .pytest_cache .mypy_cache .ruff_cache

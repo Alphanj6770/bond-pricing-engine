@@ -21,7 +21,10 @@ from bondforge.pricing.scalar import price_scalar
 from conftest import WEEKEND, make_spec, zero_spec
 
 PROFILE = settings(
-    max_examples=150, deadline=None, suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much]
+    max_examples=150,
+    deadline=None,
+    derandomize=True,
+    suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much],
 )
 VAL = date(2026, 12, 10)
 HOLIDAY_CAL = Calendar.make("WEEKEND_ONLY", [5, 6], [date(2027, 1, 26), date(2027, 8, 15), date(2028, 12, 25)])

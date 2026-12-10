@@ -15,7 +15,7 @@ from bondforge.analytics.bridge import demand_bridge, finite_shock_demand
 from bondforge.analytics.curve_risk import curve_risk
 from bondforge.analytics.yield_risk import ytm_from_clean_price
 from bondforge.contract.settlement import ResolvedBond
-from bondforge.demand.elasticity import demand_scenarios, fit_dataset, load_demand_csv
+from bondforge.demand.elasticity import demand_scenarios, fit_dataset, load_demand_csv, price_range_warning
 from bondforge.errors import BondforgeError, NumericalError
 from bondforge.explain import explain_bond
 from bondforge.io import load_json, parse_bonds, parse_calendars, parse_market
@@ -93,9 +93,15 @@ def elasticity_report(
                     try:
                         shocked = price_scalar(rb, curve, bp / 10_000)
                         fs = finite_shock_demand(res.elasticity, p.clean, shocked.clean)
-                        shocks.append(
-                            {"bond_id": bid, "curve_shock_bp": bp, "clean_price_per_100": shocked.clean_per_100, **fs}
-                        )
+                        shock = {
+                            "bond_id": bid,
+                            "curve_shock_bp": bp,
+                            "clean_price_per_100": shocked.clean_per_100,
+                            **fs,
+                        }
+                        if warning := price_range_warning(res, bid, shocked.clean_per_100):
+                            shock["warning"] = warning
+                        shocks.append(shock)
                     except BondforgeError as e:
                         unavailable.append(
                             {

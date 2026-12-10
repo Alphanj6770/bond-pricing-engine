@@ -24,3 +24,9 @@ PROGRESS.md
 
 # the assignment PDF is Yubi's document, not ours to republish
 *.pdf
+
+# frontend & api build artifacts
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+__pycache__/

@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "snapshot_id": "synthetic-2026-12-10-close",
+  "valuation_date": "2026-12-10",
+  "curves": [
+    {
+      "curve_id": "INR_CORPORATE_AA",
+      "currency": "INR",
+      "curve_day_count": "ACT_365F",
+      "quote_type": "CONTINUOUS_ZERO_RATE",
+      "interpolation": "LOG_LINEAR_DF",
+      "extrapolation": "ERROR",
+      "nodes": [
+        {
+          "date": "2027-06-10",
+          "value": "0.072"
+        },
+        {
+          "date": "2027-12-10",
+          "value": "0.075"
+        },
+        {
+          "date": "2029-12-10",
+          "value": "0.078"
+        },
+        {
+          "date": "2036-12-10",
+          "value": "0.082"
+        },
+        {
+          "date": "2046-12-10",
+          "value": "0.085"
+        },
+        {
+          "date": "2058-12-10",
+          "value": "0.087"
+        }
+      ]
+    },
+    {
+      "curve_id": "INR_SOV_DF",
+      "currency": "INR",
+      "curve_day_count": "ACT_365F",
+      "quote_type": "DISCOUNT_FACTOR",
+      "interpolation": "LOG_LINEAR_DF",
+      "extrapolation": "ERROR",
+      "nodes": [
+        {
+          "date": "2027-12-10",
+          "value": "0.9398828868"
+        },
+        {
+          "date": "2030-12-10",
+          "value": "0.7678346858"
+        },
+        {
+          "date": "2036-12-10",
+          "value": "0.4913573765"
+        },
+        {
+          "date": "2040-12-10",
+          "value": "0.3595866866"
+        }
+      ]
+    }
+  ]
+}

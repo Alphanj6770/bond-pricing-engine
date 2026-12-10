@@ -20,6 +20,7 @@ COPY src ./src
 RUN pip install --no-deps --no-build-isolation .
 
 COPY sample_data ./sample_data
+COPY api ./api
 COPY tests ./tests
 COPY benchmarks ./benchmarks
 RUN mkdir -p results

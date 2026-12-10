@@ -1,0 +1,64 @@
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/600.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #F7F8FA;
+  --surface: #FFFFFF;
+  --surface-alt: #F0F2F5;
+  --border: #DDE2E9;
+  --text: #14181F;
+  --muted: #5B6573;
+  --accent: #2B59C3;
+  --accent-tint: rgba(43, 89, 195, 0.1);
+  --ok: #1E7F4F;
+  --ok-tint: rgba(30, 127, 79, 0.1);
+  --warn: #B26A00;
+  --warn-tint: rgba(178, 106, 0, 0.12);
+  --bad: #B3261E;
+  --bad-tint: rgba(179, 38, 30, 0.1);
+}
+
+.dark {
+  --bg: #0F1216;
+  --surface: #171B21;
+  --surface-alt: #1E232B;
+  --border: #2B323D;
+  --text: #E8EBEF;
+  --muted: #98A2B0;
+  --accent: #6E96F0;
+  --accent-tint: rgba(110, 150, 240, 0.14);
+  --ok: #4CC38A;
+  --ok-tint: rgba(76, 195, 138, 0.14);
+  --warn: #F0B24A;
+  --warn-tint: rgba(240, 178, 74, 0.15);
+  --bad: #F2766E;
+  --bad-tint: rgba(242, 118, 110, 0.14);
+}
+
+* {
+  border-color: var(--border);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.num,
+.font-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}

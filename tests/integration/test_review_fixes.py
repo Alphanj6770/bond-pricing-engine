@@ -297,6 +297,21 @@ def test_negative_clean_price_does_not_discard_the_fitted_report(tmp_path):
     json.dumps(rep, allow_nan=False)
 
 
+def test_finite_curve_shocks_flag_prices_outside_observed_quotes(tmp_path):
+    rows, market = world([sheet("GOOD", maturity_date="2029-06-01")], zero_market())
+    rb = rows[0]
+    base = price_scalar(rb, market.curve(rb.contract.spec.curve_id)).clean_per_100
+    path = tmp_path / "demand.csv"
+    synth.write_csv(path, synth.generate(3, {"GOOD": base}, 60, -1.5, sigma_p=0.004))
+
+    report = elasticity_report(str(path), ("market_rate", "liquidity_score"), rows, market)
+    shocks = {row["curve_shock_bp"]: row for row in report["finite_curve_shocks"]}
+    for bp in (-100, 100):
+        assert shocks[bp]["warning"].startswith("extrapolation: price outside observed range")
+    for bp in (-25, 25):
+        assert "warning" not in shocks[bp]
+
+
 def test_clean_price_cancellation_uses_the_per_100_tolerance_but_sign_is_still_checked():
     rows, m = world(
         [

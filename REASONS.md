@@ -1,6 +1,6 @@
-# Decisions on the PLAN2.md review
+# Decisions on the design review
 
-This file records what happened to each recommendation in `PLAN2.md` (the review of `PLAN.md`) when `FINAL_PLAN.md` was written:
+This file records what happened to each recommendation from the earlier design review (`PLAN2.md` vs the local design spec, local planning drafts excluded from the public git checkout):
 - whether its claimed errors were reproduced,
 - which recommendations were adopted,
 - and, **for each idea that was discarded or modified, the reason.**
@@ -22,7 +22,7 @@ Each one was reproduced with standalone Python arithmetic on 10 Dec 2026. These 
 | R9 | Two conflicting parity tolerances (1e-9 absolute vs abs+rel) | inspection of PLAN.md §12 vs v1 §8.3 | **Real inconsistency.** |
 | R10 | Saturday PM overloaded; "25 bonds, 21 accepted + 4 invalid" ambiguous | inspection | **Real.** 25 + 4 vs 21 + 4 was ambiguous. |
 
-R1 and R2 are genuine AI-generated errors. Both are seeded into `AI_AUDIT.md` (see FINAL_PLAN §12).
+R1 and R2 are genuine AI-generated errors. Both are seeded into `AI_AUDIT.md` (see design spec §12).
 
 ## 2. Adopted as written
 
@@ -81,7 +81,7 @@ The reuse hazard is handled by explicit checks.**
   - settlement before valuation (EXPLICIT mode)
   - a missing or short curve, or a currency mismatch
 
-  The full table is in FINAL_PLAN §4.1, and the tests are under I19.
+  The full table is in design spec §4.1, and the tests are under I19.
 - Keeping calendars in `calendars.json` removes the snapshot/calendar hazard but not the other reuse hazards. `compile_portfolio` also rejects
   contracts compiled against different `Calendar` values under the same id.
 - Fingerprints become necessary only if a cross-request cache is added. These checks cover the explicit-object API without them.
@@ -114,7 +114,7 @@ PLAN2 preferred a warning, or else documenting the cap consistently as unsupport
 - The engine is fail-closed. With only a warning, `coupon_rate = 8` would make every **coupon** cash flow 100× too large. The redemption
   would be unchanged, so the price would be grossly wrong but not exactly 100× wrong. In batch output, warnings are easy to miss.
 - Fixed coupons of 100% p.a. or more are outside any fixed-rate market this engine targets, so rejecting them costs no real coverage.
-- The bound sits in the documented **input domain** table (FINAL_PLAN §2) next to the other float64 representability limits. The error message carries the unit hint.
+- The bound sits in the documented **input domain** table (design spec §2) next to the other float64 representability limits. The error message carries the unit hint.
 
 ### 3.7 R9: reordering per-100 normalisation to avoid intermediate overflow → **replaced by input bounds**
 **Discarded, but the justification has been rewritten.**
@@ -125,7 +125,7 @@ PLAN2 preferred a warning, or else documenting the cap consistently as unsupport
   - Positive coupon rates and redemption percentages had no minimum, so they could underflow (a redemption of `1e-404` becomes float 0.0).
   - The upper bound ignored long-stub coupons (factor up to about 2.03, not 1).
   - It also ignored spread and scenario shocks applied together.
-- Complete argument (FINAL_PLAN §2).
+- Complete argument (design spec §2).
   - New minimums: coupon_rate = 0 or ≥ 1e-8; redemption ≥ 1%.
   - New runtime limit on the total applied shift: |spread + scenario + key-rate| ≤ 1.05.
   - Period factors are bounded in [1/372, 2.034] when positive; an exact zero from 30E/360 is a real zero flow.
@@ -187,16 +187,16 @@ Each point was reproduced before any edit was made. The table lists what was che
 
 | # | Point | Reproduced | Change |
 |---|---|---|---|
-| 1 | "No cache means no stale reuse" is too strong | Yes. Nothing stopped a portfolio resolved for settlement s₁ being priced with a market valued on a later date. | FINAL_PLAN §4.1: settlement provenance stored on `CompiledPortfolio`, price-time compatibility checks, caller responsibility stated, I19 tests. REASONS §3.2 rewritten. |
-| 2 | The overflow justification was wrong | Yes. DF ratio up to 1e3/1e-12 = **1e15**; the old "1e22" bound fails (true worst case under the old wording ≈ 1.2e34); spread was unbounded. | FINAL_PLAN §2: node horizon ≤ 101 y and \|spread\| ≤ 10,000 bp added, corrected proof (≤ 5.2e150), runtime checks kept. REASONS §3.7 rewritten. |
-| 3 | YTM bracket expanded only upward | Yes. A 1-year zero at continuous −1 gives 271.8281828 per 100 and YTM **−0.6321205588**, below the fixed −0.5. Also found: the direct formula raises `OverflowError` near y → −m. | FINAL_PLAN §5.7: log-space objective (logsumexp), lower bracket halves its distance to −m, upper bracket doubles up to 1e4, relative residual check, softmax-weighted duration/convexity. Fixture G-Y added. Prototype checked on three edge cases, none of which overflowed. |
+| 1 | "No cache means no stale reuse" is too strong | Yes. Nothing stopped a portfolio resolved for settlement s₁ being priced with a market valued on a later date. | design spec §4.1: settlement provenance stored on `CompiledPortfolio`, price-time compatibility checks, caller responsibility stated, I19 tests. REASONS §3.2 rewritten. |
+| 2 | The overflow justification was wrong | Yes. DF ratio up to 1e3/1e-12 = **1e15**; the old "1e22" bound fails (true worst case under the old wording ≈ 1.2e34); spread was unbounded. | design spec §2: node horizon ≤ 101 y and \|spread\| ≤ 10,000 bp added, corrected proof (≤ 5.2e150), runtime checks kept. REASONS §3.7 rewritten. |
+| 3 | YTM bracket expanded only upward | Yes. A 1-year zero at continuous −1 gives 271.8281828 per 100 and YTM **−0.6321205588**, below the fixed −0.5. Also found: the direct formula raises `OverflowError` near y → −m. | design spec §5.7: log-space objective (logsumexp), lower bracket halves its distance to −m, upper bracket doubles up to 1e4, relative residual check, softmax-weighted duration/convexity. Fixture G-Y added. Prototype checked on three edge cases, none of which overflowed. |
 | 4 | G3c inputs were inconsistent | Yes. A 15 Dec first coupon is not on a monthly grid ending 30 April. | G3c / G3c′ fully specified with hand-checked factors (47/372, 23/186). |
 | W1 | "8 instead of 0.08 → price 100× wrong" | Yes. Only the coupons scale; the redemption doesn't. | REASONS §3.6 reworded. |
-| W2 | "clean + accrued = dirty only at aligned boundaries" | Yes. I05 holds by definition everywhere in the supported domain; only I06 (reset at a boundary) needs aligned dates. | FINAL_PLAN §8.2 split into separate I05 and I06 statements. |
+| W2 | "clean + accrued = dirty only at aligned boundaries" | Yes. I05 holds by definition everywhere in the supported domain; only I06 (reset at a boundary) needs aligned dates. | design spec §8.2 split into separate I05 and I06 statements. |
 
 **Third review (11 Dec 2026): numerical proof incomplete, accepted.**
 - Reproduced: `float(Fraction(1, 10**404)) == 0.0`. Long-stub factors reach 732/360 ≈ 2.034. Spread and scenario shocks were never bounded together.
-- Fixed in FINAL_PLAN §2:
+- Fixed in design spec §2:
   - minimum coupon rate 1e-8 (or exactly 0)
   - redemption ≥ 1%
   - total-shift limit ≤ 1.05 checked at runtime

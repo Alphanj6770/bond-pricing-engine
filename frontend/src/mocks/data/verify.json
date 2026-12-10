@@ -1,0 +1,80 @@
+[
+  {
+    "check_id": "PRICE",
+    "name": "every resolved bond prices in the scalar and reference engines",
+    "status": "PASS",
+    "detail": "21 of 21 resolved bonds priced; 4 further rows were rejected before pricing"
+  },
+  {
+    "check_id": "I14",
+    "name": "float64 vs 50-digit Decimal reference (per 100)",
+    "status": "PASS",
+    "detail": "21 bonds, max |dirty diff| = 1.421e-14; tolerance 1e-9 + 1e-10*|ref|"
+  },
+  {
+    "check_id": "I01",
+    "name": "accrual periods partition [accrual_start, maturity)",
+    "status": "PASS",
+    "detail": "21 bonds"
+  },
+  {
+    "check_id": "I02",
+    "name": "redemption paid exactly once, with the final period",
+    "status": "PASS",
+    "detail": "21 bonds"
+  },
+  {
+    "check_id": "I04",
+    "name": "D_s(d) = D_v(d)/D_v(s) (float vs exact-quote Decimal, and carry identity)",
+    "status": "PASS",
+    "detail": "21 bonds"
+  },
+  {
+    "check_id": "I05",
+    "name": "clean + accrued = dirty",
+    "status": "PASS",
+    "detail": "21 bonds"
+  },
+  {
+    "check_id": "I07",
+    "name": "price scales linearly with notional (per-100 unchanged)",
+    "status": "PASS",
+    "detail": "20 bonds checked"
+  },
+  {
+    "check_id": "I11",
+    "name": "zero-coupon price = redemption x DF",
+    "status": "PASS",
+    "detail": "3 bonds"
+  },
+  {
+    "check_id": "I16",
+    "name": "permutation equivariance (shuffle, price, unshuffle)",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check_id": "I09",
+    "name": "+1 bp parallel curve bump lowers dirty price",
+    "status": "PASS",
+    "detail": "21 bonds"
+  },
+  {
+    "check_id": "I15",
+    "name": "batch engine equals scalar engine (per 100)",
+    "status": "PASS",
+    "detail": "21 bonds"
+  },
+  {
+    "check_id": "I17",
+    "name": "chunk-size independence (bit-for-bit)",
+    "status": "PASS",
+    "detail": "chunks of ~16.8M vs 7 cells"
+  },
+  {
+    "check_id": "I12",
+    "name": "YTM-price round trip",
+    "status": "PASS",
+    "detail": "21 bonds; 0 had no solvable yield (typed solver error)"
+  }
+]

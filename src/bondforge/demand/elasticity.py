@@ -276,6 +276,17 @@ def fit_dataset(ds: Dataset) -> ElasticityResult:
     )
 
 
+def price_range_warning(res: ElasticityResult, bond_id: str, price_per_100: float) -> str | None:
+    """Return a warning when a scenario price is outside the bond's fitted quote range."""
+    bounds = res.price_range_by_bond.get(bond_id)
+    if bounds is None:
+        return "bond not in the fitted sample"
+    low, high = bounds
+    if not low <= price_per_100 <= high:
+        return f"extrapolation: price outside observed range [{low:.4f}, {high:.4f}]"
+    return None
+
+
 def demand_scenarios(
     res: ElasticityResult,
     bond_id: str,
@@ -283,7 +294,6 @@ def demand_scenarios(
     pct_changes: tuple[float, ...] = (-0.02, -0.01, 0.01, 0.02),
 ) -> list[dict[str, Any]]:
     """Finite price moves: Q_new/Q_old = (P_new/P_old)^beta. Flags prices outside the bond's observed range."""
-    lo_hi = res.price_range_by_bond.get(bond_id)
     out = []
     for d in pct_changes:
         new_p = reference_price * (1 + d)
@@ -294,9 +304,7 @@ def demand_scenarios(
             "demand_ratio": (1 + d) ** res.elasticity,
             "demand_change_pct": 100 * ((1 + d) ** res.elasticity - 1),
         }
-        if lo_hi is None:
-            row["warning"] = "bond not in the fitted sample"
-        elif not (lo_hi[0] <= new_p <= lo_hi[1]):
-            row["warning"] = f"extrapolation: price outside observed range [{lo_hi[0]:.4f}, {lo_hi[1]:.4f}]"
+        if warning := price_range_warning(res, bond_id, new_p):
+            row["warning"] = warning
         out.append(row)
     return out

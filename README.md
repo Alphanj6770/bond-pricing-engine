@@ -21,7 +21,7 @@ It turns bond term sheets and a market snapshot into dated cash flows, accrued i
 | YTM (`ACT365F_PERIODIC`), yield and curve duration/convexity/DV01, 9-point curve scenarios, `--shift-bp` | non-positive dirty target, yields outside (-m, 1e4] |
 | Demand elasticity: log-log OLS, bond fixed effects, HC3, diagnostics, scenarios, Monte Carlo calibration | constant price, rank-deficient or ill-conditioned designs, price/quantity <= 0 (reported as exclusions), < 10 residual d.o.f. |
 
-Numeric domain bounds that keep float64 finite and nonzero (notional, coupon >= 1e-8, redemption >= 1%, curve horizon, total shift <= 1.05) are documented with their proof in `FINAL_PLAN.md` section 2 and enforced with tests.
+Numeric domain bounds that keep float64 finite and nonzero (notional, coupon >= 1e-8, redemption >= 1%, curve horizon <= 101 years, total shift <= 1.05) are enforced in `src/bondforge/models.py` and `src/bondforge/market/curve.py` and covered by unit tests.
 
 ## Quickstart
 
@@ -29,7 +29,7 @@ Numeric domain bounds that keep float64 finite and nonzero (notional, coupon >= 
 make run          # builds the pinned image from the hashed lockfile, then runs the end-to-end demo
 ```
 
-Measured on the author's machine (Apple M4, Colima/Docker VM, linux/arm64) **34.7 s** from a clean copy with an empty Docker build cache (about 29 s build + 5.3 s demo; an earlier run took 38.7 s), and all 196 tests pass inside the container. Build time depends on your network, because dependencies are downloaded. Only linux/arm64 has been built and run; the base image digest also resolves linux/amd64, but that has not been tested. The GitHub Actions workflow in `.github/workflows/ci.yml` is configured but has not run yet.
+Measured on the author's machine (Apple M4, Colima/Docker VM, linux/arm64) **34.7 s** from a clean copy with an empty Docker build cache (about 29 s build + 5.3 s demo; an earlier run took 38.7 s), and all 197 engine tests pass inside the container. Build time depends on your network, because dependencies are downloaded. The measured cold run used linux/arm64. The Docker build and test workflow also passed in [GitHub Actions](https://github.com/Alphanj6770/bond-pricing-engine/actions/runs/48639663322).
 
 No network access is needed at run time, and there are no secrets or API keys.
 
@@ -39,11 +39,28 @@ Without Docker (Python 3.12 and [uv](https://docs.astral.sh/uv/)):
 make venv         # creates .venv from requirements.lock (hash-checked)
 make run-local    # the same demo, about 5 s
 make test         # unit, golden, property and integration tests (oracle excluded)
+make test-api     # HTTP API wrapper endpoint tests (6 tests)
+make test-frontend # frontend unit tests (Vitest) + TypeScript/Vite build
 make oracle       # QuantLib parity; fails if QuantLib is missing
-make check        # ruff + mypy + full test suite
+make check        # ruff + mypy + full pytest + API tests + frontend test/build
 make benchmark    # W1-W3, each in an isolated process (about 1 minute)
 make montecarlo   # 500-seed elasticity calibration (a few seconds)
 ```
+
+## Web Workbench (`api/` + `frontend/`)
+
+A thin pure-stdlib HTTP wrapper (`api/`) and a React 18 + TypeScript workbench (`frontend/`) wrap the library without duplicating pricing math:
+
+```bash
+# Terminal 1: API wrapper on http://127.0.0.1:8000 (localhost only, no auth; CORS restricted to http://localhost:5173)
+make serve
+
+# Terminal 2: install pinned frontend deps with npm ci and start Vite on http://localhost:5173
+cd frontend && npm ci
+make web
+```
+
+The API wrapper enforces a 64 MB upload cap, keeps up to 8 compiled sessions in memory (returning `404 SessionNotFoundError` when unknown or expired), and routes `price`, `explain`, `risk`, `verify`, and `elasticity` through a shared `(settlement_date, shift_bp)` context.
 
 ## Using the CLI
 
@@ -119,7 +136,7 @@ Three lifetimes are explicit: **contract** (market-independent), **settlement** 
 
 ## Verification
 
-* **196 tests:** hand-derived golden fixtures (`tests/golden`), unit, Hypothesis property tests (random contracts must price with invariants intact or fail with a typed error), CLI/integration, and the QuantLib oracle.
+* **197 tests in the local engine suite** (`tests/`, plus 6 HTTP wrapper tests in `api/test_endpoints.py` and 5 frontend unit tests in `frontend/src/`): hand-derived golden fixtures (`tests/golden`), unit, deterministic Hypothesis property tests (`derandomize=True`; random contracts must price with invariants intact or fail with a typed error), CLI/integration, and the QuantLib oracle.
 * **QuantLib oracle** (`make oracle`, writes `results/oracle_matrix.csv`): bonds are rebuilt from the raw term sheet. 288 of the 288 comparable checks match across 32 fixtures, plus one documented convention difference: unadjusted schedule dates, payment dates, coupon amounts, settlement dates, accrued, clean/dirty (<= 1e-8 per 100) and YTM (<= 1e-9). That difference, `G3b`, is classified `UNSUPPORTED_BY_COMPARISON` (not a failed test): for a first coupon clamped to a short month QuantLib projects the stub's ICMA reference period back from that clamped date, while this engine uses the maturity-anchored grid (`23/186` vs `11/93`). The test asserts QuantLib's actual behaviour so the difference cannot go stale.
 * **Tolerance policy** (fixed before the held-out checks): float64 vs Decimal `|diff| <= 1e-9 + 1e-10*|ref|` per 100; day counts and schedules by exact equality. Measured errors are far inside this, see below.
 * `python -m bondforge verify` runs the checks that make sense on *your* inputs and reports `PASS`/`FAIL`/`NOT_RUN` with the number of bonds each check covered (it is not the full regression suite). A resolved bond that cannot be priced (for example a missing curve) makes the `PRICE` check, and the exit code, fail; it is never dropped silently.
@@ -166,4 +183,4 @@ When price variation is exogenous the intervals are calibrated (slightly conserv
 
 ## Repository
 
-`FINAL_PLAN.md` is the specification; `REASONS.md` records which review items were adopted or declined and why; `AI_AUDIT.md` logs the AI-generated defects that actually occurred; `PLAN.md`, `PLAN2.md` and `YUBI_BOND_PRICING_PLAN.md` are history.
+`REASONS.md` records which design review items were adopted or declined and why; `AI_AUDIT.md` logs the AI-generated defects that actually occurred. Local planning drafts (`FINAL_PLAN.md`, `PLAN.md`, `PLAN2.md`, `YUBI_BOND_PRICING_PLAN.md`) are git-ignored.
