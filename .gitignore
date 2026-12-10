@@ -30,3 +30,30 @@ frontend/node_modules/
 frontend/dist/
 *.tsbuildinfo
 __pycache__/
+
+# editor / OS / tool noise
+.DS_Store
+.idea/
+.vscode/
+*.swp
+.claude/
+
+# logs, coverage and caches (python + node)
+*.log
+npm-debug.log*
+.coverage
+htmlcov/
+coverage/
+frontend/coverage/
+frontend/.vite/
+frontend/node_modules/.vite/
+*.tgz
+
+# local environment files and secrets
+.env
+.env.*
+!.env.example
+
+# generated demo/benchmark scratch outputs (the committed evidence files are whitelisted above)
+results/*.csv
+!results/oracle_matrix.csv
