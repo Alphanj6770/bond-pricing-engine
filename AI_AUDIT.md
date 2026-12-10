@@ -32,7 +32,7 @@ Every entry below is a defect that actually occurred and was reproduced; none ar
 ### A4. Incomplete float64 overflow/underflow argument
 - AI claim: intermediates stay below about 1e22. Wrong: settlement discounting uses a ratio D(d)/D(s) that DF quotes alone allow to reach 1e15.
   Positive coupon rates and redemption percentages had no minimum, so a redemption of `1e-404` converts to exactly 0.0.
-- Fix: explicit input bounds (coupon >= 1e-8, redemption >= 1%, shift limits) and a recomputed bound; see the local design spec section 2.
+- Fix: explicit input bounds (coupon >= 1e-8, redemption >= 1%, shift limits) and a recomputed bound; see FINAL_PLAN.md section 2.
 
 ## Implementation-phase errors (found by tests or the runtime verifier)
 

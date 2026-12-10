@@ -183,4 +183,4 @@ When price variation is exogenous the intervals are calibrated (slightly conserv
 
 ## Repository
 
-`REASONS.md` records which design review items were adopted or declined and why; `AI_AUDIT.md` logs the AI-generated defects that actually occurred. Local planning drafts (`FINAL_PLAN.md`, `PLAN.md`, `PLAN2.md`, `YUBI_BOND_PRICING_PLAN.md`) are git-ignored.
+`FINAL_PLAN.md` is the design specification; `AI_AUDIT.md` logs the AI-generated defects that actually occurred and how each was fixed. Earlier planning drafts and review notes are kept locally and are not part of the repository.

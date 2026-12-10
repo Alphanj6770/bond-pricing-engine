@@ -15,12 +15,16 @@ results/*
 dist/
 .hypothesis/
 
-# planning history and progress notes stay local
+# planning history, review notes and progress logs stay local (FINAL_PLAN.md is the one design document kept in the repo)
 PLAN.md
 PLAN2.md
-FINAL_PLAN.md
 YUBI_BOND_PRICING_PLAN.md
 PROGRESS.md
+CHECK1.md
+REVIEW1.md
+REASONS.md
+FRONTEND.md
+FRONTEND2.md
 
 # the assignment PDF is Yubi's document, not ours to republish
 *.pdf
