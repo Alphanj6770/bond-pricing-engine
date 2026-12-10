@@ -1,0 +1,369 @@
+"""End-to-end demo and report generation. Every number in report.md comes from the JSON outputs."""
+
+from __future__ import annotations
+
+import csv
+import json
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from bondforge.analytics.bridge import demand_bridge, finite_shock_demand
+from bondforge.analytics.curve_risk import curve_risk
+from bondforge.analytics.yield_risk import ytm_from_clean_price
+from bondforge.contract.settlement import ResolvedBond
+from bondforge.demand.elasticity import demand_scenarios, fit_dataset, load_demand_csv
+from bondforge.errors import BondforgeError, NumericalError
+from bondforge.explain import explain_bond
+from bondforge.io import load_json, parse_bonds, parse_calendars, parse_market
+from bondforge.market.curve import CompiledMarket, compile_market
+from bondforge.models import RowFailure
+from bondforge.pipeline import Row, compile_rows, price_rows, resolve_rows
+from bondforge.pricing.scalar import price_scalar
+from bondforge.verify import run_verification, summarize
+
+PRICE_COLS = [
+    "bond_id",
+    "status",
+    "error_type",
+    "message",
+    "currency",
+    "curve_id",
+    "settlement_date",
+    "dirty_amount",
+    "clean_amount",
+    "accrued_amount",
+    "clean_price_per_100",
+    "dirty_price_per_100",
+]
+
+
+def dump(path: Path, obj: Any) -> None:
+    path.write_text(json.dumps(obj, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+
+
+def write_csv(path: Path, rows: list[dict[str, Any]], cols: list[str]) -> None:
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def load_inputs(bonds: str, calendars: str, market: str) -> tuple[list[Any], dict[str, Any], CompiledMarket]:
+    return (
+        parse_bonds(load_json(bonds)),
+        parse_calendars(load_json(calendars)),
+        compile_market(parse_market(load_json(market))),
+    )
+
+
+def live_ids_failed(rows: list[Row] | None, bond_id: str) -> list[str]:
+    """Ids of rows that failed to resolve, if `bond_id` is one of them (so its bridge is reported as unavailable)."""
+    return [bond_id for r in (rows or []) if isinstance(r, RowFailure) and r.bond_id == bond_id]
+
+
+def elasticity_report(
+    ds_path: str, controls: tuple[str, ...], rows: list[Row] | None, market: CompiledMarket | None
+) -> dict[str, Any]:
+    ds = load_demand_csv(ds_path, controls)
+    res = fit_dataset(ds)
+    out = res.to_dict()
+    by_bond: dict[str, list[float]] = {}
+    for o in ds.observations:
+        by_bond.setdefault(o.bond_id, []).append(o.price)
+    live = {r.contract.spec.bond_id: r for r in (rows or []) if isinstance(r, ResolvedBond)}
+    bridge, ybridge, scen, unavailable, shocks = [], [], [], [], []
+    for bid, prices in sorted(by_bond.items()):
+        ref_price = float(np.mean(prices))  # fallback scenario anchor: the bond's mean observed quote
+        rb = live.get(bid)
+        if rb is not None and market is not None:
+            try:  # a failure here must not discard the fitted model or the other bonds' results
+                curve = market.curve(rb.contract.spec.curve_id)
+                p = price_scalar(rb, curve)
+                if not p.clean > 0:
+                    raise NumericalError(
+                        f"model clean price {p.clean_per_100:.6g} per 100 is not positive; the log-price demand response is undefined"
+                    )
+                cr = curve_risk(rb, curve)
+                ref_price = p.clean_per_100
+                for bp in (-100, -25, 25, 100):  # finite market shocks: reprice at fixed settlement, then apply beta
+                    try:
+                        shocked = price_scalar(rb, curve, bp / 10_000)
+                        fs = finite_shock_demand(res.elasticity, p.clean, shocked.clean)
+                        shocks.append(
+                            {"bond_id": bid, "curve_shock_bp": bp, "clean_price_per_100": shocked.clean_per_100, **fs}
+                        )
+                    except BondforgeError as e:
+                        unavailable.append(
+                            {
+                                "bond_id": bid,
+                                "bridge": f"finite {bp:+d} bp",
+                                "status": "UNAVAILABLE",
+                                "reason": f"{e.error_type}: {e.message}",
+                            }
+                        )
+                b = demand_bridge(res.elasticity, p.dirty, p.clean, cr.curve_duration, "curve", 1.0)
+                b.update(bond_id=bid, clean_price_per_100=p.clean_per_100, curve_duration=cr.curve_duration)
+                bridge.append(b)
+                try:
+                    yr = ytm_from_clean_price(rb, p.clean_per_100)
+                    yb = demand_bridge(res.elasticity, p.dirty, p.clean, yr.modified_duration, "yield", 1.0)
+                    yb.update(bond_id=bid, ytm=yr.ytm)
+                    ybridge.append(yb)
+                except BondforgeError as e:
+                    unavailable.append(
+                        {
+                            "bond_id": bid,
+                            "bridge": "yield",
+                            "status": "UNAVAILABLE",
+                            "reason": f"{e.error_type}: {e.message}",
+                        }
+                    )
+            except BondforgeError as e:
+                unavailable.append(
+                    {
+                        "bond_id": bid,
+                        "bridge": "curve+yield",
+                        "status": "UNAVAILABLE",
+                        "reason": f"{e.error_type}: {e.message}",
+                    }
+                )
+        elif rb is None and market is not None and bid in live_ids_failed(rows, bid):
+            unavailable.append(
+                {
+                    "bond_id": bid,
+                    "bridge": "curve+yield",
+                    "status": "UNAVAILABLE",
+                    "reason": "bond could not be resolved",
+                }
+            )
+        scen += demand_scenarios(res, bid, ref_price)
+    out["scenario_results"] = scen
+    out["rate_bridge"] = bridge
+    out["yield_bridge"] = ybridge
+    out["bridge_unavailable"] = unavailable
+    out["finite_curve_shocks"] = shocks
+    return out
+
+
+def run_demo(data_dir: str, out_dir: str, log: Callable[[str], None] = print) -> int:
+    t0 = time.perf_counter()
+    d, out = Path(data_dir), Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    unexpected = 0
+    log("[1/7] load & validate")
+    rows, cals, market = load_inputs(str(d / "bonds.json"), str(d / "calendars.json"), str(d / "market.json"))
+    expected_invalid: dict[str, str] = load_json(d / "expected_invalid.json")
+    contracts = compile_rows(rows, cals)
+    resolved = resolve_rows(contracts, market)
+    failures = [r for r in resolved if isinstance(r, RowFailure)]
+    ok_expected = [f for f in failures if expected_invalid.get(f.bond_id or "") == f.error.error_type]
+    surprise = [f for f in failures if f not in ok_expected]
+    missing = [b for b in expected_invalid if b not in {f.bond_id for f in failures}]
+    unexpected += len(surprise) + len(missing)
+    log(
+        f"      {len(rows)} rows: {len(rows) - len(failures)} accepted, {len(ok_expected)} rejected as expected, "
+        f"{len(surprise)} unexpected failures, {len(missing)} expected rejections missing"
+    )
+    for f in ok_expected:
+        log(f"        rejected {f.bond_id}: {f.error.error_type}: {f.error.message[:80]}")
+    for f in surprise:
+        log(f"        UNEXPECTED {f.bond_id}: {f.error.error_type}: {f.error.message}")
+
+    log("[2/7] price (float64 scalar engine, full cash-flow audit)")
+    priced = price_rows(resolved, market, engine="scalar", audit=True)
+    dump(out / "prices.json", priced)
+    write_csv(out / "prices.csv", priced, PRICE_COLS)
+    cf_rows = [{"bond_id": p["bond_id"], **cf} for p in priced if p["status"] == "OK" for cf in p["cashflows"]]
+    write_csv(
+        out / "cashflows.csv",
+        cf_rows,
+        [
+            "bond_id",
+            "period",
+            "kind",
+            "accrual_start",
+            "accrual_end",
+            "payment_date",
+            "accrual_factor",
+            "accrual_factor_decimal",
+            "coupon_amount",
+            "redemption_amount",
+            "eligible",
+            "df",
+            "pv",
+        ],
+    )
+    ok = [p for p in priced if p["status"] == "OK"]
+    log(f"      {len(ok)} priced, {len(cf_rows)} cash-flow rows written")
+
+    log("[3/7] verify (float64 vs 50-digit Decimal reference, invariants)")
+    checks = run_verification(resolved, market, cals)
+    npass, nfail, nrun = summarize(checks)
+    dump(out / "verify.json", [c.__dict__ for c in checks])
+    for c in checks:
+        log(f"      {c.status:<7} {c.check_id:<4} {c.name}  {c.detail}")
+    unexpected += nfail
+
+    log("[4/7] risk (YTM, yield and curve duration/convexity/DV01, 9-point curve scenarios)")
+    risk_rows, scen_rows = [], []
+    for r in resolved:
+        if isinstance(r, ResolvedBond):
+            cv = market.curve(r.contract.spec.curve_id)
+            cr = curve_risk(r, cv)
+            row: dict[str, Any] = {
+                "bond_id": r.contract.spec.bond_id,
+                "dirty_amount": cr.dirty,
+                "curve_duration_years": cr.curve_duration,
+                "curve_convexity": cr.curve_convexity,
+                "curve_dv01_amount": cr.curve_dv01,
+            }
+            try:  # periodic YTM at the model clean price; null with a reason if it cannot be bracketed
+                yr = ytm_from_clean_price(r, price_scalar(r, cv).clean_per_100)
+                row.update(
+                    ytm=yr.ytm,
+                    yield_modified_duration_years=yr.modified_duration,
+                    yield_convexity=yr.convexity,
+                    yield_dv01_amount=yr.yield_dv01,
+                    ytm_reason="",
+                )
+            except BondforgeError as e:
+                row.update(
+                    ytm=None,
+                    yield_modified_duration_years=None,
+                    yield_convexity=None,
+                    yield_dv01_amount=None,
+                    ytm_reason=e.message,
+                )
+            risk_rows.append(row)
+            scen_rows += [{"bond_id": r.contract.spec.bond_id, **s} for s in cr.scenarios]
+    write_csv(out / "risk.csv", risk_rows, list(risk_rows[0]))
+    write_csv(out / "scenarios.csv", scen_rows, list(scen_rows[0]))
+    log(f"      {len(risk_rows)} bonds, {len(scen_rows)} scenario rows")
+
+    log("[5/7] explain one long-stub ICMA bond")
+    rb = next(r for r in resolved if isinstance(r, ResolvedBond) and r.contract.spec.bond_id == "CORP-LONGSTUB")
+    text = explain_bond(rb, market.curve(rb.contract.spec.curve_id))
+    (out / "explain_CORP-LONGSTUB.txt").write_text(text + "\n", encoding="utf-8")
+    log("      wrote explain_CORP-LONGSTUB.txt")
+
+    log("[6/7] demand elasticity")
+    el = elasticity_report(str(d / "demand.csv"), ("market_rate", "liquidity_score"), resolved, market)
+    dump(out / "elasticity.json", el)
+    log(
+        f"      beta = {el['elasticity']:.4f}  (HC3 se {el['standard_error_hc3']:.4f}, 95% CI "
+        f"[{el['ci_95'][0]:.3f}, {el['ci_95'][1]:.3f}], n = {el['n_used']}, df = {el['df']})"
+    )
+    log("      NOTE: synthetic data; an association unless price variation is exogenous")
+
+    log("[7/7] throughput check (10,000 generated bonds, in-process; isolated peak RSS comes from `make benchmark`)")
+    from bondforge import bench
+
+    mini = bench.run_workload(10_000, 20261210, reps=5, scalar_reps=2, sample=300)
+    dump(out / "benchmark_mini.json", mini)
+    tp = mini["throughput"]
+    log(
+        f"      cold {mini['cold']['total_s']:.2f}s; warm reprice {mini['warm']['batch_price']['median_s'] * 1e3:.1f} ms (batch) "
+        f"vs {mini['warm']['packed_scalar_price']['median_s'] * 1e3:.0f} ms (scalar, same arrays) = "
+        f"{tp['speedup_batch_vs_packed_scalar']:.0f}x; max |float64 - Decimal| per 100 = "
+        f"{mini['reference']['dirty_per_100_abs_error']['max']:.1e}, {mini['reference']['exceeding_tolerance']} exceeding tolerance"
+    )
+    unexpected += mini["reference"]["exceeding_tolerance"]
+
+    write_report(out, priced, checks, risk_rows, el, ok_expected, time.perf_counter() - t0, mini)
+    log(f"done in {time.perf_counter() - t0:.2f}s; outputs in {out}/ ; unexpected failures: {unexpected}")
+    return 0 if unexpected == 0 else 1
+
+
+def write_report(
+    out: Path,
+    priced: list[dict[str, Any]],
+    checks: list[Any],
+    risk: list[dict[str, Any]],
+    el: dict[str, Any],
+    rejected: list[Any],
+    seconds: float,
+    mini: dict[str, Any],
+) -> None:
+    ok = [p for p in priced if p["status"] == "OK"]
+    L = [
+        "# bondforge demo report",
+        "",
+        "Generated from `results/*.json`; synthetic inputs only.",
+        "",
+        f"- bonds in input: {len(priced)}; priced: {len(ok)}; rejected as expected: {len(rejected)}",
+        f"- demo wall time (this machine): {seconds:.2f}s",
+        "",
+        "## Prices (per 100 of face)",
+        "",
+        "| bond | settlement | clean | dirty | accrued |",
+        "|---|---|---:|---:|---:|",
+    ]
+    for p in ok:
+        L.append(
+            f"| {p['bond_id']} | {p['settlement_date']} | {p['clean_price_per_100']:.6f} | "
+            f"{p['dirty_price_per_100']:.6f} | {p['accrued_amount']:,.4f} |"
+        )
+    L += ["", "## Rejected rows", ""] + [f"- `{f.bond_id}`: {f.error.error_type}: {f.error.message}" for f in rejected]
+    L += ["", "## Verification", "", "| id | status | check | detail |", "|---|---|---|---|"]
+    L += [f"| {c.check_id} | {c.status} | {c.name} | {c.detail} |" for c in checks]
+    L += [
+        "",
+        "## Risk (yield: ACT365F_PERIODIC at the model clean price; curve: parallel continuous zero-rate shift)",
+        "",
+        "| bond | YTM | yield mod. duration | yield DV01 | curve duration (y) | curve convexity | curve DV01 |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in risk:
+        if r["ytm"] is None:
+            y = ("n/a", "n/a", "n/a")
+        else:
+            y = (
+                f"{r['ytm'] * 100:.4f}%",
+                f"{r['yield_modified_duration_years']:.4f}",
+                f"{r['yield_dv01_amount']:,.4f}",
+            )
+        L.append(
+            f"| {r['bond_id']} | {y[0]} | {y[1]} | {y[2]} | {r['curve_duration_years']:.4f} | "
+            f"{r['curve_convexity']:.3f} | {r['curve_dv01_amount']:,.4f} |"
+        )
+    mw = mini["warm"]
+    L += [
+        "",
+        "## Throughput (10,000 generated bonds, measured in this process)",
+        "",
+        f"- cold end-to-end: {mini['cold']['total_s']:.2f} s ({mini['bonds_priced']:,} priced, {mini['cash_flows']:,} cash flows)",
+        f"- warm reprice, batch: {mw['batch_price']['median_s'] * 1e3:.1f} ms median over {mw['batch_price']['n']} snapshots; "
+        f"scalar on the same arrays: {mw['packed_scalar_price']['median_s'] * 1e3:.0f} ms (n={mw['packed_scalar_price']['n']})",
+        f"- float64 vs 50-digit Decimal on {mini['reference']['sample_size']} bonds: max abs error per 100 = "
+        f"{mini['reference']['dirty_per_100_abs_error']['max']:.2e}; {mini['reference']['exceeding_tolerance']} exceed the tolerance",
+        "- full workloads W1-W3 with p95 and isolated peak RSS: `make benchmark`",
+    ]
+    L += [
+        "",
+        "## Price elasticity of demand",
+        "",
+        f"- beta = **{el['elasticity']:.4f}**, HC3 se {el['standard_error_hc3']:.4f}, 95% CI "
+        f"[{el['ci_95'][0]:.4f}, {el['ci_95'][1]:.4f}], n = {el['n_used']}, df = {el['df']}, R2 = {el['r_squared']:.3f}",
+        f"- {el['identification_assumption']}",
+        "",
+        "| bond | demand change per +1 bp curve rate | duration used |",
+        "|---|---:|---:|",
+    ]
+    L += [
+        f"| {b['bond_id']} | {b['demand_change_pct_linear']:+.4f}% | {b['duration_used']:.3f} |"
+        for b in el["rate_bridge"]
+    ]
+    if el.get("bridge_unavailable"):
+        L += ["", "Rate bridge unavailable for:"] + [
+            f"- `{u['bond_id']}` ({u['bridge']}): {u['reason']}" for u in el["bridge_unavailable"]
+        ]
+    L += ["", "| bond | demand change per +1 bp YTM | yield duration used |", "|---|---:|---:|"]
+    L += [
+        f"| {b['bond_id']} | {b['demand_change_pct_linear']:+.4f}% | {b['duration_used']:.3f} |"
+        for b in el["yield_bridge"]
+    ]
+    (out / "report.md").write_text("\n".join(L) + "\n", encoding="utf-8")

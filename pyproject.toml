@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "bondforge"
+version = "0.1.0"
+description = "Deterministic fixed-income pricing engine with exact conventions, a Decimal reference and a vectorised batch kernel"
+requires-python = ">=3.12,<3.13"
+dependencies = ["numpy", "scipy"]
+
+[project.optional-dependencies]
+dev = ["hatchling", "editables", "pytest", "hypothesis", "QuantLib", "ruff", "mypy"]
+
+[project.scripts]
+bondforge = "bondforge.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bondforge"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = ["oracle: independent QuantLib comparison (fails if QuantLib is missing when ORACLE_REQUIRED=1)"]
+
+[tool.ruff]
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501", "UP042"]  # long lines are left to the formatter; (str, Enum) keeps JSON-friendly values
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src"]
+plugins = []
+[[tool.mypy.overrides]]
+module = ["scipy.*", "QuantLib.*"]
+ignore_missing_imports = true

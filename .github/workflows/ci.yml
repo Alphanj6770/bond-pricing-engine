@@ -1,0 +1,10 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t bondforge:ci .
+      - run: docker run --rm bondforge:ci python -m pytest -m "not oracle"
+      - run: docker run --rm bondforge:ci python -m pytest -m oracle

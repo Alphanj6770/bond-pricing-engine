@@ -1,0 +1,272 @@
+{
+  "environment": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram_gb": 16.0,
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "lock_sha256": "1eb2b009488eb6df",
+    "git_sha": "no commit",
+    "threads": "workers run with OMP_NUM_THREADS=OPENBLAS_NUM_THREADS=MKL_NUM_THREADS=1",
+    "generator_version": 1
+  },
+  "workloads": {
+    "W1": {
+      "bonds_input": 1000,
+      "bonds_priced": 999,
+      "bonds_rejected": 1,
+      "cash_flows": 66759,
+      "groups": 9,
+      "unique_payment_dates": 35050,
+      "seed": 20261210,
+      "cold": {
+        "market_compile_s": 5.2625e-05,
+        "contract_compile_s": 0.222969291,
+        "resolve_s": 0.051938583,
+        "pack_s": 0.026021875,
+        "price_s": 0.000653292,
+        "serialise_s": 0.000757458,
+        "total_s": 0.30239312399999996
+      },
+      "warm": {
+        "market_compile": {
+          "n": 50,
+          "median_s": 3.31455e-05,
+          "min_s": 2.975e-05,
+          "p95_s": 3.97788e-05
+        },
+        "batch_price": {
+          "n": 50,
+          "median_s": 0.000492625,
+          "min_s": 0.000471042,
+          "p95_s": 0.0005441704999999999
+        },
+        "packed_scalar_price": {
+          "n": 20,
+          "median_s": 0.016240854,
+          "min_s": 0.01590475,
+          "p95_s": 0.016719125600000002
+        },
+        "raw_vectorised_no_dedup": {
+          "n": 50,
+          "median_s": 0.0004186665,
+          "min_s": 0.000397209,
+          "p95_s": 0.00047890434999999995
+        },
+        "snapshots_repriced_total_s_first_20": 0.010654124
+      },
+      "throughput": {
+        "batch_bonds_per_s": 2027911.6975386958,
+        "batch_cashflows_per_s": 135516873.88987565,
+        "scalar_bonds_per_s": 61511.54366636139,
+        "speedup_batch_vs_packed_scalar": 32.96798579040853,
+        "speedup_batch_dedup_vs_raw_vectorised": 0.8498685612788632,
+        "cold_bonds_per_s": 3303.6465472012524
+      },
+      "scenarios": {
+        "nine_shocks_one_pass": {
+          "n": 5,
+          "median_s": 0.002186458,
+          "min_s": 0.002063792,
+          "p95_s": null
+        },
+        "nine_separate_passes": {
+          "n": 5,
+          "median_s": 0.004511167,
+          "min_s": 0.004484875,
+          "p95_s": null
+        },
+        "speedup_one_pass_vs_separate": 2.063230576576362
+      },
+      "reference": {
+        "sample_size": 500,
+        "decimal_bonds_per_s": 1276.168091521528,
+        "tolerance": "1e-09 + 1e-10*|ref|",
+        "dirty_per_100_abs_error": {
+          "max": 5.684341886080802e-14,
+          "p99": 2.842170943040401e-14,
+          "median": 3.552713678800501e-15
+        },
+        "clean_per_100_abs_error_max": 5.684341886080802e-14,
+        "exceeding_tolerance": 0
+      },
+      "parity_all_priced": {
+        "max_rel_diff_batch_vs_packed_scalar": 5.769008433164518e-16,
+        "max_rel_diff_batch_vs_raw_vectorised": 0.0
+      },
+      "peak_rss_mb": 85.203125
+    },
+    "W2": {
+      "bonds_input": 10000,
+      "bonds_priced": 9972,
+      "bonds_rejected": 28,
+      "cash_flows": 664778,
+      "groups": 9,
+      "unique_payment_dates": 82859,
+      "seed": 20261210,
+      "cold": {
+        "market_compile_s": 6.0042e-05,
+        "contract_compile_s": 2.504250709,
+        "resolve_s": 0.634587459,
+        "pack_s": 0.454649958,
+        "price_s": 0.002726417,
+        "serialise_s": 0.008118917,
+        "total_s": 3.6043935019999997
+      },
+      "warm": {
+        "market_compile": {
+          "n": 30,
+          "median_s": 3.6042e-05,
+          "min_s": 3.2e-05,
+          "p95_s": 5.7999849999999936e-05
+        },
+        "batch_price": {
+          "n": 30,
+          "median_s": 0.0021618955000000002,
+          "min_s": 0.002111708,
+          "p95_s": 0.0023589959499999997
+        },
+        "packed_scalar_price": {
+          "n": 5,
+          "median_s": 0.169499542,
+          "min_s": 0.167177041,
+          "p95_s": null
+        },
+        "raw_vectorised_no_dedup": {
+          "n": 30,
+          "median_s": 0.004046979,
+          "min_s": 0.00383925,
+          "p95_s": 0.0042128936
+        },
+        "snapshots_repriced_total_s_first_20": 0.04455921
+      },
+      "throughput": {
+        "batch_bonds_per_s": 4612618.88005225,
+        "batch_cashflows_per_s": 307497749.0817664,
+        "scalar_bonds_per_s": 58832.017375008596,
+        "speedup_batch_vs_packed_scalar": 78.40320774061465,
+        "speedup_batch_dedup_vs_raw_vectorised": 1.871958658501301,
+        "cold_bonds_per_s": 2766.6235649539244
+      },
+      "scenarios": {
+        "nine_shocks_one_pass": {
+          "n": 5,
+          "median_s": 0.014353208,
+          "min_s": 0.0140965,
+          "p95_s": null
+        },
+        "nine_separate_passes": {
+          "n": 5,
+          "median_s": 0.019531833,
+          "min_s": 0.019221208,
+          "p95_s": null
+        },
+        "speedup_one_pass_vs_separate": 1.3607991328489073
+      },
+      "reference": {
+        "sample_size": 1000,
+        "decimal_bonds_per_s": 1288.7248378827326,
+        "tolerance": "1e-09 + 1e-10*|ref|",
+        "dirty_per_100_abs_error": {
+          "max": 5.684341886080802e-14,
+          "p99": 2.842170943040401e-14,
+          "median": 3.552713678800501e-15
+        },
+        "clean_per_100_abs_error_max": 5.684341886080802e-14,
+        "exceeding_tolerance": 0
+      },
+      "parity_all_priced": {
+        "max_rel_diff_batch_vs_packed_scalar": 5.769008433164518e-16,
+        "max_rel_diff_batch_vs_raw_vectorised": 0.0
+      },
+      "peak_rss_mb": 529.046875
+    },
+    "W3": {
+      "bonds_input": 100000,
+      "bonds_priced": 99733,
+      "bonds_rejected": 267,
+      "cash_flows": 6714089,
+      "groups": 9,
+      "unique_payment_dates": 96979,
+      "seed": 20261210,
+      "cold": {
+        "market_compile_s": 5.8166e-05,
+        "contract_compile_s": 25.69047725,
+        "resolve_s": 6.566873833,
+        "pack_s": 3.205338875,
+        "price_s": 0.0197235,
+        "serialise_s": 0.081373417,
+        "total_s": 35.563845041
+      },
+      "warm": {
+        "market_compile": {
+          "n": 30,
+          "median_s": 5.1209e-05,
+          "min_s": 4.575e-05,
+          "p95_s": 6.90984e-05
+        },
+        "batch_price": {
+          "n": 30,
+          "median_s": 0.016836,
+          "min_s": 0.016602625,
+          "p95_s": 0.018108708
+        },
+        "packed_scalar_price": {
+          "n": 3,
+          "median_s": 1.739053167,
+          "min_s": 1.738360458,
+          "p95_s": null
+        },
+        "raw_vectorised_no_dedup": {
+          "n": 30,
+          "median_s": 0.043116792,
+          "min_s": 0.041780542,
+          "p95_s": 0.0446498814
+        },
+        "snapshots_repriced_total_s_first_20": 0.342303422
+      },
+      "throughput": {
+        "batch_bonds_per_s": 5923794.250415776,
+        "batch_cashflows_per_s": 398793597.0539321,
+        "scalar_bonds_per_s": 57349.02295830729,
+        "speedup_batch_vs_packed_scalar": 103.29372576621525,
+        "speedup_batch_dedup_vs_raw_vectorised": 2.5609878831076265,
+        "cold_bonds_per_s": 2804.3368169280398
+      },
+      "scenarios": {
+        "nine_shocks_one_pass": {
+          "n": 5,
+          "median_s": 0.150689375,
+          "min_s": 0.149610958,
+          "p95_s": null
+        },
+        "nine_separate_passes": {
+          "n": 5,
+          "median_s": 0.150828958,
+          "min_s": 0.150460834,
+          "p95_s": null
+        },
+        "speedup_one_pass_vs_separate": 1.000926296230242
+      },
+      "reference": {
+        "sample_size": 2000,
+        "decimal_bonds_per_s": 1186.8846577205172,
+        "tolerance": "1e-09 + 1e-10*|ref|",
+        "dirty_per_100_abs_error": {
+          "max": 8.526512829121202e-14,
+          "p99": 2.842170943040401e-14,
+          "median": 3.552713678800501e-15
+        },
+        "clean_per_100_abs_error_max": 5.684341886080802e-14,
+        "exceeding_tolerance": 0
+      },
+      "parity_all_priced": {
+        "max_rel_diff_batch_vs_packed_scalar": 6.827062558231729e-16,
+        "max_rel_diff_batch_vs_raw_vectorised": 0.0
+      },
+      "peak_rss_mb": 4018.15625
+    }
+  }
+}

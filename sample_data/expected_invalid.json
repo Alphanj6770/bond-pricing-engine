@@ -1,0 +1,6 @@
+{
+  "X-FLOATING": "UnsupportedConventionError",
+  "X-COUPON-UNIT": "ValidationError",
+  "X-DAYCOUNT": "UnsupportedConventionError",
+  "X-OFF-GRID-STUB": "UnsupportedConventionError"
+}
