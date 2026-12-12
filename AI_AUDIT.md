@@ -231,5 +231,20 @@ Assistant: Claude (Claude Code, Sonnet 5.5). Numbering continues the list above 
 - Fix: the rule is the whitespace count (`wc -w`, limit 800) and the `\w+` count is printed as a warning. The report itself was not edited.
 - Regression: `tests/unit/test_check_submission.py`.
 
+### E15. The Anderson-Rubin set guessed its tails from a grid (found in external review)
+- Reproduced by reading the code against the maths: the set was searched on a fixed grid of +-60 standard errors. A region touching the grid edge was *assumed* to continue to infinity, and a grid with no accepted point was reported as an `empty` set. Neither follows from a finite search; AR(beta0) tends to the robust first-stage Wald statistic as beta0 goes to +-infinity, so the tails are decidable analytically.
+- Fix: one instrument is solved exactly (a quadratic inequality, so the set is never empty because the 2SLS estimate has AR = 0). With several instruments the tails come from the first-stage statistic, the finite part is searched over the whole real line and a tail start beyond the grid is found by geometric expansion, and the result carries `exact: false`; "nothing found" is `none_found_on_grid`, not `empty`.
+- Regression: `tests/unit/test_ar_set.py` (membership at +-1e9 and every finite endpoint checked against an independent dense computation).
+
+### E16. A timeout did not stop the worker that caused it (found in external review)
+- Reproduced: after `timeout_s` the run raised `ExecutionError`, but `shutdown(cancel_futures=True)` only drops queued work, so a worker mid-slice kept running and holding memory (the sleeping test workers lived for their full 60 s). No partial result was returned, but cleanup was not immediate.
+- Fix: the worker processes are snapshotted before shutdown and terminated (SIGTERM, then SIGKILL). The first version failed with `AttributeError` because `shutdown()` clears the executor's process table, which is why the snapshot is taken first.
+- Regression: `test_running_workers_are_terminated_not_left_to_finish` (it fails if the termination call is removed; checked).
+
+### E17. `make evaluate-all` skipped the image freshness check that `make evaluate` had (found in external review)
+- Reproduced by reading the Makefile: only `evaluate` compared the image's source revision with the tree, and only warned.
+- Fix: one shared `check-image` step for both targets that builds a missing image and **refuses** a stale one (`ALLOW_STALE=1` overrides with a warning).
+- Regression: a fake `docker` on `PATH` drives both targets through stale, override, matching and missing-image cases without a daemon.
+
 ### Probed and found sound (recorded for honesty)
 - Date-domain audit: every date input (bond dates, valuation date, curve nodes, holidays, explicit settlement) at years 0001, 1899, 2201 and 9999 gives a typed `ValidationError`; 800 consecutive holidays give a typed per-row failure that leaves neighbouring rows and their order untouched; 90 combined-extreme cases (notional x coupon x redemption x rate x shift) stay finite and agree across engines. No code change was needed; the cases are now regression tests (`tests/integration/test_domain_audit.py`).

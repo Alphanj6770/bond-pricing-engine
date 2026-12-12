@@ -58,6 +58,17 @@ two-part or Poisson model would be needed then and is not provided.
 Exit codes: `0` success; `1` a row/stage failed (`--strict`), verification not `PASS`, or the demo did not reconcile; `2` unreadable
 or invalid input, bad flags, or an output directory that is not new or empty.
 
+### Anderson-Rubin set (`elasticity --instruments`)
+
+`weak_iv_robust.exact` says how the set was obtained. With **one** instrument it is the exact solution of a quadratic
+inequality: a bounded interval, the complement of one (unbounded on both sides), a half-line, or the whole line. It is never
+empty, because the 2SLS estimate has AR = 0. With **several** instruments the unbounded ends are decided analytically (AR at
+±infinity equals the robust first-stage Wald statistic, so the tails are in the set iff it is below the 5% chi-square value)
+and the finite part is a numerical search over the whole real line (`b + se * tan(theta)`) refined by Brent's method; a tail
+whose start lies beyond the search is found by geometric expansion. That search can miss two crossings inside one grid cell,
+so the result is labelled `exact: false`, and *no accepted point found* is reported as `none_found_on_grid`, never as a proven
+empty set.
+
 ### `evaluate-all`
 
 Mandatory inputs are the three JSON files and `--out`; a missing or invalid one exits 2 and writes nothing. Optional stages are
@@ -82,7 +93,7 @@ Makefile route was exercised on macOS (Colima) and in GitHub Actions on Linux am
 | Target | What it does |
 |---|---|
 | `make run` | build the pinned image, run the demo offline into a fresh `runs/demo-*` directory |
-| `make evaluate IN=dir` | `price --engine batch --strict` on a read-only mounted `dir`; builds the image if absent; **warns** if the image was built from a different source revision (`REQUIRE_FRESH=1` makes it an error) |
+| `make evaluate IN=dir` | `price --engine batch --strict` on a read-only mounted `dir`; builds the image if absent; **refuses** an image built from a different source revision (`ALLOW_STALE=1` overrides with a warning), and `evaluate-all` shares the same `check-image` step |
 | `make evaluate-fresh IN=dir` | rebuild the image from the current tree, then `evaluate` |
 | `make evaluate-all IN=dir [CONTROLS=a,b INSTRUMENTS=z]` | `evaluate-all` in the container; picks up `quotes.csv` / `demand.csv` if present in `dir` |
 

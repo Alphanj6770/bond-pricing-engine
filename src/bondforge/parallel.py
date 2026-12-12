@@ -59,6 +59,26 @@ def _price_slice(
     return price_rows(resolved, market, engine=engine, shift_bp=shift_bp, audit=audit)
 
 
+def _worker_processes(pool: ProcessPoolExecutor) -> list[Any]:
+    """Snapshot of the pool's worker processes. Must be taken BEFORE `shutdown`, which clears the executor's own list."""
+    return list((getattr(pool, "_processes", None) or {}).values())
+
+
+def _terminate_workers(procs: list[Any]) -> None:
+    """Forcibly stop the worker processes of a pool whose run failed or timed out. `shutdown(cancel_futures=True)` only
+    drops QUEUED slices; a slice already running keeps its process busy (and holding memory) until it finishes, so after a
+    timeout the processes are terminated explicitly. `_processes` is a private attribute of the executor (there is no public
+    way to reach the workers); if a future Python removes it the snapshot is empty and this degrades to the plain shutdown."""
+    for p in procs:
+        if p.is_alive():
+            p.terminate()
+    for p in procs:
+        p.join(timeout=5)
+        if p.is_alive():  # SIGTERM ignored: last resort
+            p.kill()
+            p.join(timeout=5)
+
+
 def price_portfolio(
     rows: Sequence[BondSpec | RowFailure],
     calendars: Mapping[str, Calendar],
@@ -75,7 +95,8 @@ def price_portfolio(
 ) -> list[dict[str, Any]]:
     """compile -> resolve -> price for a whole portfolio, in input order. `workers > 1` fans contiguous slices out to
     worker processes once the portfolio has at least `parallel_threshold` rows; results equal the serial path.
-    A crashed or timed-out worker aborts the whole run with `ExecutionError`: partial results are never returned."""
+    A crashed or timed-out worker aborts the whole run with `ExecutionError`: partial results are never returned, and the
+    worker processes are terminated before the error propagates."""
     workers = check_workers(workers)
     if timeout_s is not None and not (
         isinstance(timeout_s, (int, float)) and not isinstance(timeout_s, bool) and timeout_s > 0
@@ -126,4 +147,7 @@ def price_portfolio(
         return out
     finally:
         # failure or Ctrl-C: drop queued slices and do not wait for the running ones; a clean run joins normally
+        procs = [] if clean else _worker_processes(pool)
         pool.shutdown(wait=clean, cancel_futures=not clean)
+        if not clean:
+            _terminate_workers(procs)

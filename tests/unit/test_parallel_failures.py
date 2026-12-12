@@ -51,6 +51,30 @@ def test_a_slow_worker_hits_the_timeout_and_the_run_is_aborted(book):
     assert time.monotonic() - t0 < 20  # the sleeping workers were not waited for
 
 
+def _wait_gone(before, seconds=10.0):
+    import multiprocessing
+
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        extra = [p for p in multiprocessing.active_children() if p not in before and p.is_alive()]
+        if not extra:
+            return []
+        time.sleep(0.1)
+    return extra
+
+
+@pytest.mark.parametrize("fn,kw", [(sleepy, {"timeout_s": 1.0}), (typed_failure, {})])
+def test_running_workers_are_terminated_not_left_to_finish(book, fn, kw):
+    """After a timeout (sleepers would run 60 s) or a failure, no worker process of this run survives the call."""
+    import multiprocessing
+
+    specs, cals, market = book
+    before = set(multiprocessing.active_children())
+    with pytest.raises((ExecutionError, ValidationError)):
+        price_portfolio(specs, cals, market, workers=2, parallel_threshold=0, _slice_fn=fn, **kw)
+    assert _wait_gone(before) == []
+
+
 def test_a_typed_error_inside_a_worker_keeps_its_type(book):
     specs, cals, market = book
     with pytest.raises(ValidationError, match="worker rejected"):

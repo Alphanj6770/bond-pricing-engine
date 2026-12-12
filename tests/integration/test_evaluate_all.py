@@ -339,3 +339,91 @@ def test_makefile_targets_are_wired_without_running_docker():
     assert "--build-arg SOURCE_REV=" in build
     fresh = subprocess.run(["make", "-n", "evaluate-fresh"], cwd=ROOT, capture_output=True, text=True).stdout
     assert fresh.index("docker build") < fresh.index("evaluate")  # rebuilds before evaluating
+
+
+# ---- image freshness is checked identically by evaluate and evaluate-all (a fake `docker` on PATH, no daemon needed) ----------
+
+SHIM = """#!/bin/sh
+echo "$@" >> "$SHIM_LOG"
+case "$1 $2" in
+  "image inspect")
+    case "$*" in
+      *source_rev*) echo "$SHIM_LABEL"; exit 0 ;;
+    esac
+    if [ -n "$SHIM_MISSING" ] && [ ! -f "$SHIM_BUILT" ]; then exit 1; fi
+    exit 0 ;;
+esac
+case "$1" in
+  build) touch "$SHIM_BUILT"; exit 0 ;;
+  run) exit 0 ;;
+esac
+exit 0
+"""
+
+
+def _make(tmp_path, target, label, extra_env=None, extra_args=()):
+    import os
+    import shutil
+    import subprocess
+
+    if shutil.which("make") is None:
+        pytest.skip("make not installed")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    docker = bin_dir / "docker"
+    docker.write_text(SHIM)
+    docker.chmod(0o755)
+    log = tmp_path / "docker.log"
+    log.write_text("")
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "SHIM_LOG": str(log),
+        "SHIM_LABEL": label,
+        "SHIM_BUILT": str(tmp_path / "built"),
+        **(extra_env or {}),
+    }
+    r = subprocess.run(
+        ["make", "--no-print-directory", target, "IN=examples/valid/zero_coupon", f"OUT_ROOT={tmp_path / 'runs'}", *extra_args],
+        cwd=ROOT, env=env, capture_output=True, text=True,
+    )  # fmt: skip
+    return r, log.read_text().splitlines()
+
+
+def _ran(calls, verb):
+    return any(c.split()[0] == verb for c in calls)
+
+
+def _rev():
+    import subprocess
+
+    return subprocess.run(
+        ["make", "--no-print-directory", "print-rev"], cwd=ROOT, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.mark.parametrize("target", ["evaluate", "evaluate-all"])
+def test_a_stale_image_is_refused_by_both_evaluate_targets(tmp_path, target):
+    r, calls = _make(tmp_path, target, label="0000-some-older-revision")
+    assert r.returncode != 0 and "refusing to evaluate" in r.stderr and "obsolete code" in r.stderr
+    assert not _ran(calls, "run")  # nothing was executed on the old image
+
+
+@pytest.mark.parametrize("target", ["evaluate", "evaluate-all"])
+def test_allow_stale_runs_with_a_warning(tmp_path, target):
+    r, calls = _make(tmp_path, target, label="old", extra_args=("ALLOW_STALE=1",))
+    assert r.returncode == 0 and "continuing because ALLOW_STALE=1" in r.stderr and _ran(calls, "run")
+
+
+@pytest.mark.parametrize("target", ["evaluate", "evaluate-all"])
+def test_a_matching_image_runs(tmp_path, target):
+    r, calls = _make(tmp_path, target, label=_rev())
+    assert r.returncode == 0 and _ran(calls, "run") and "obsolete" not in r.stderr
+
+
+@pytest.mark.parametrize("target", ["evaluate", "evaluate-all"])
+def test_a_missing_image_is_built_first(tmp_path, target):
+    r, calls = _make(tmp_path, target, label=_rev(), extra_env={"SHIM_MISSING": "1"})
+    assert r.returncode == 0 and _ran(calls, "build") and _ran(calls, "run")
+    assert [c.split()[0] for c in calls].index("build") < [c.split()[0] for c in calls].index("run")
+    assert any("--build-arg SOURCE_REV=" in c for c in calls if c.startswith("build"))

@@ -38,8 +38,7 @@ from bondforge.errors import IdentificationError, NumericalError, ValidationErro
 
 WEAK_F = 10.0
 MIN_CLUSTERS = 10  # cluster-robust inference needs many clusters; with fewer it is declined, not approximated
-AR_GRID = 1201
-AR_SPAN_SE = 60.0  # grid half-width in 2SLS standard errors; a set reaching the grid edge is reported unbounded
+AR_GRID = 2001  # search points over the whole real line (several instruments only; one instrument is solved exactly)
 IV_ASSUMPTION = (
     "beta is a causal demand elasticity only if every instrument (i) moves the clean price (relevance: see the "
     "first-stage F) and (ii) affects quantity only through price (exclusion: an untestable assumption about the data). "
@@ -75,6 +74,10 @@ class IVResult:
     ar_set: tuple[tuple[float, float], ...] | None = None
     ar_unbounded: str | None = None
     unavailable: dict[str, str] = field(default_factory=dict)
+    ar_status: str | None = None
+    ar_method: str | None = None
+    ar_exact: bool | None = None
+    ar_note: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         overid: dict[str, Any] | None = None
@@ -117,10 +120,15 @@ class IVResult:
             },
             "overidentification": overid,
             "weak_iv_robust": {
-                "method": "Anderson-Rubin test inversion (single endogenous regressor)",
+                "test": "Anderson-Rubin test inversion (single endogenous regressor)",
                 "confidence_set_95": None if self.ar_set is None else [list(i) for i in self.ar_set],
                 "unbounded": self.ar_unbounded,
-                "reading": "valid whatever the instrument strength; an unbounded or empty set is a finding, not an error",
+                "status": self.ar_status,
+                "method": self.ar_method,
+                "exact": self.ar_exact,
+                "note": self.ar_note,
+                "reading": "valid whatever the instrument strength; an unbounded or empty set is a finding, not an error. "
+                "exact=false means a numerical search: 'none_found_on_grid' is not a proof of an empty set",
             },
             "unavailable": dict(self.unavailable),
             "ols_for_comparison": {"elasticity": self.ols_elasticity, "standard_error_hc3": self.ols_standard_error},
@@ -211,20 +219,78 @@ def _wald(coef: np.ndarray, cov: np.ndarray) -> tuple[float | None, str | None]:
     return float(coef @ np.linalg.solve(cov, coef)), None
 
 
-def _ar_set(
-    y: np.ndarray, x: np.ndarray, zt: np.ndarray, groups: np.ndarray | None, b: float, se: float
-) -> tuple[tuple[tuple[float, float], ...] | None, str | None, str | None]:
-    """Anderson-Rubin confidence set {beta0 : robust Wald of (y - beta0 x) on the instruments < chi2_q(0.95)}.
-    All variables are already partialled on the exogenous regressors. Returns (intervals, unbounded, reason)."""
+@dataclass(frozen=True)
+class ARSet:
+    """The Anderson-Rubin set {beta0 : robust AR statistic(beta0) < chi2_q(0.95)} and how trustworthy its shape is.
+
+    status    bounded | unbounded | whole_line | empty | none_found_on_grid | undetermined
+    exact     True when the set is the exact solution of a quadratic inequality (one instrument); False for the numerical
+              search used with several instruments, where `status`/`note` say what was and was not established
+    """
+
+    intervals: tuple[tuple[float, float], ...] | None
+    unbounded: str | None  # no | lower | upper | both | empty | none_found
+    status: str
+    method: str
+    exact: bool
+    note: str = ""
+
+
+def _quadratic_set(a: float, b: float, c: float) -> tuple[tuple[tuple[float, float], ...], str, str]:
+    """{t : a t^2 + b t + c < 0} as intervals, status and unbounded flag. Exact up to floating-point root accuracy."""
+    scale = max(abs(a), abs(b), abs(c))
+    if scale == 0.0:
+        return (), "undetermined", "none_found"
+    a, b, c = a / scale, b / scale, c / scale
+    if abs(a) <= 1e-13:  # effectively linear
+        if abs(b) <= 1e-13:
+            return (((-math.inf, math.inf),), "whole_line", "both") if c < 0 else ((), "empty", "empty")
+        r = -c / b
+        return (((-math.inf, r),), "unbounded", "lower") if b > 0 else (((r, math.inf),), "unbounded", "upper")
+    disc = b * b - 4 * a * c
+    if disc <= 0:
+        return (((-math.inf, math.inf),), "whole_line", "both") if a < 0 else ((), "empty", "empty")
+    sq = math.sqrt(disc)
+    q_ = -0.5 * (b + math.copysign(sq, b))  # stable root pair
+    roots = sorted(r for r in (q_ / a, c / q_ if q_ != 0 else q_ / a) if math.isfinite(r))
+    if len(roots) < 2:
+        roots = sorted([(-b - sq) / (2 * a), (-b + sq) / (2 * a)])
+    r1, r2 = roots
+    if a > 0:
+        return ((r1, r2),), "bounded", "no"
+    return ((-math.inf, r1), (r2, math.inf)), "unbounded", "both"
+
+
+def _ar_set(y: np.ndarray, x: np.ndarray, zt: np.ndarray, groups: np.ndarray | None, b: float, se: float) -> ARSet:
+    """Anderson-Rubin confidence set for the single endogenous regressor. All variables are already partialled on the
+    exogenous regressors.
+
+    Under H0: beta = b0 the residual is LINEAR in b0, so the reduced-form coefficient is gy - b0 gx and its (cluster)
+    covariance is the quadratic bread (Syy - b0 (Syx + Sxy) + b0^2 Sxx) bread, built once.
+    * One instrument: AR(b0) < crit is a quadratic inequality in b0 (Fieller). It is solved EXACTLY: the set is a bounded
+      interval, the complement of one (unbounded on both sides), the whole line, a half-line, or genuinely empty.
+    * Several instruments: AR(+-infinity) equals the robust first-stage Wald statistic (the tails belong to the set iff it is
+      below crit), which settles the unbounded ends analytically. The finite part is searched on a grid that covers the whole
+      real line (b0 = b + se tan(theta)), crossings are refined by Brent, and a tail whose crossing lies beyond the grid is
+      found by geometric expansion. This search can in principle miss two crossings inside one grid cell, so the result is
+      labelled numerical, and "no accepted point found" is NOT reported as an empty set.
+    """
     n, q = zt.shape
     crit = float(stats.chi2.ppf(0.95, q))
     bread = _bread(zt)
-    # Under H0: beta = b0 the residual is u(b0) = (y - Zt gy) - b0 (x - Zt gx), LINEAR in b0, so its (cluster) score sums
-    # are Sy - b0 Sx and the meat is the quadratic Syy - b0 (Syx + Sxy) + b0^2 Sxx: build the q x q pieces once.
     gy, gx = bread @ (zt.T @ y), bread @ (zt.T @ x)
     sy, sx = _group_scores(zt, y - zt @ gy, groups), _group_scores(zt, x - zt @ gx, groups)
     syy, sxx, syx = sy.T @ sy, sx.T @ sx, sy.T @ sx
     scale = n / (n - q)
+    if q == 1:
+        k = float(bread[0, 0] ** 2) * scale
+        aa = float(gx[0] ** 2 - crit * k * sxx[0, 0])
+        bb = float(-2 * gx[0] * gy[0] + 2 * crit * k * syx[0, 0])
+        cc = float(gy[0] ** 2 - crit * k * syy[0, 0])
+        intervals, status, flag = _quadratic_set(aa, bb, cc)
+        if status == "undetermined":
+            return ARSet(None, None, "undetermined", "exact quadratic", True, "the reduced form is degenerate (0/0)")
+        return ARSet(intervals, flag, status, "exact quadratic (Fieller)", True)
 
     def ar(b0: float) -> float:
         gam = gy - b0 * gx
@@ -232,15 +298,33 @@ def _ar_set(
         stat, _ = _wald(gam, (cov + cov.T) / 2)
         return math.inf if stat is None else stat
 
-    half = AR_SPAN_SE * max(se, 1e-8 * max(abs(b), 1.0))
-    grid = np.linspace(b - half, b + half, AR_GRID)
-    vals = np.array([ar(g) for g in grid])
+    w_inf, _why = _wald(gx, bread @ sxx @ bread * scale)  # AR(+-infinity): the robust first-stage Wald statistic
+    tails_in: bool | None = None if w_inf is None else bool(w_inf < crit)
+    step0 = max(se, 1e-8 * max(abs(b), 1.0))
+    theta = np.linspace(-math.pi / 2, math.pi / 2, AR_GRID + 2)[1:-1]
+    grid = b + step0 * np.tan(theta)
+    vals = np.array([ar(float(g)) for g in grid])
     if np.all(np.isinf(vals)):
-        return None, None, "Anderson-Rubin statistic is undefined (singular covariance of the reduced form)"
+        return ARSet(
+            None, None, "undetermined", "grid search", False, "the AR statistic is undefined (singular covariance)"
+        )
     inside = vals < crit
-    if not inside.any():
-        return (), "empty", None  # rejected at every beta0 on the grid: a finding (misspecification), not an error
-    intervals: list[tuple[float, float]] = []
+
+    def cross(lo: float, hi: float) -> float:
+        return float(optimize.brentq(lambda t: ar(t) - crit, lo, hi, xtol=1e-12))
+
+    def expand(sign: int, edge: float) -> float | None:
+        prev, dist = edge, abs(edge - b)
+        for _ in range(60):  # out to ~1e18 times the distance of the grid edge
+            dist *= 2
+            t = b + sign * dist
+            if ar(t) < crit:
+                return cross(*(sorted((prev, t))))
+            prev = t
+        return None
+
+    notes: list[str] = []
+    ivs: list[tuple[float, float]] = []
     i = 0
     while i < len(grid):
         if not inside[i]:
@@ -249,17 +333,58 @@ def _ar_set(
         j = i
         while j + 1 < len(grid) and inside[j + 1]:
             j += 1
-        lo = -math.inf if i == 0 else float(optimize.brentq(lambda t: ar(t) - crit, grid[i - 1], grid[i], xtol=1e-12))
-        hi = (
-            math.inf
-            if j == len(grid) - 1
-            else float(optimize.brentq(lambda t: ar(t) - crit, grid[j], grid[j + 1], xtol=1e-12))
-        )
-        intervals.append((lo, hi))
+        lo = cross(float(grid[i - 1]), float(grid[i])) if i > 0 else float(grid[0])
+        hi = cross(float(grid[j]), float(grid[j + 1])) if j < len(grid) - 1 else float(grid[-1])
+        ivs.append((lo, hi))
         i = j + 1
-    lo_open, hi_open = bool(inside[0]), bool(inside[-1])
-    unbounded = "both" if lo_open and hi_open else "lower" if lo_open else "upper" if hi_open else "no"
-    return tuple(intervals), unbounded, None
+    if (
+        tails_in
+    ):  # the unbounded ends belong to the set; attach them to the first/last interval or find where they start
+        if ivs and ivs[0][0] == float(grid[0]):
+            ivs[0] = (-math.inf, ivs[0][1])
+        else:
+            r = expand(-1, float(grid[0]))
+            if r is None:
+                notes.append("the lower tail starts beyond the search range")
+            ivs.insert(0, (-math.inf, r if r is not None else float(grid[0])))
+        if ivs and ivs[-1][1] == float(grid[-1]):
+            ivs[-1] = (ivs[-1][0], math.inf)
+        else:
+            r = expand(+1, float(grid[-1]))
+            if r is None:
+                notes.append("the upper tail starts beyond the search range")
+            ivs.append((r if r is not None else float(grid[-1]), math.inf))
+    elif tails_in is None:
+        notes.append("the tail statistic is undefined, so unbounded ends were judged from the grid edges only")
+    if not ivs:
+        return ARSet(
+            (),
+            "none_found",
+            "none_found_on_grid",
+            "grid search",
+            False,
+            "no accepted point on the search grid and the tails are rejected; with several instruments this is not a proof "
+            "that the set is empty",
+        )
+    lo_open, hi_open = math.isinf(ivs[0][0]), math.isinf(ivs[-1][1])
+    flag = "both" if lo_open and hi_open else "lower" if lo_open else "upper" if hi_open else "no"
+    status = (
+        "bounded"
+        if flag == "no" and len(ivs) == 1
+        else "whole_line"
+        if len(ivs) == 1 and flag == "both"
+        else "unbounded"
+        if flag != "no"
+        else "disconnected"
+    )
+    return ARSet(
+        tuple(ivs),
+        flag,
+        status,
+        "numerical search (tail limit exact, finite part grid-refined)",
+        False,
+        "; ".join(notes),
+    )
 
 
 def fit_elasticity_iv(
@@ -417,9 +542,10 @@ def fit_elasticity_iv(
                 hansen_p = float(stats.chi2.sf(max(hansen, 0.0), q - 1))
 
     # ---- weak-identification-robust (Anderson-Rubin) confidence set
-    ar_set, ar_unb, why_ar = _ar_set(yt, xt, Zt, groups, b, se)
-    if why_ar:
-        unavailable["anderson_rubin"] = why_ar
+    ar = _ar_set(yt, xt, Zt, groups, b, se)
+    ar_unb = ar.unbounded
+    if ar.status == "undetermined":
+        unavailable["anderson_rubin"] = ar.note
 
     ols = fit_elasticity(bond_ids, price, quantity, None if not control_names else w, control_names)
     if weak and f_robust is not None:
@@ -430,7 +556,14 @@ def fit_elasticity_iv(
     if ar_unb in ("both", "lower", "upper"):
         warnings.append(f"Anderson-Rubin set is unbounded ({ar_unb}): the data do not bound the elasticity")
     if ar_unb == "empty":
-        warnings.append("Anderson-Rubin set is empty: the model is rejected at every elasticity (check instruments)")
+        warnings.append(
+            "Anderson-Rubin set is empty (exact): the model is rejected at every elasticity (check instruments)"
+        )
+    if ar_unb == "none_found":
+        warnings.append(
+            "no Anderson-Rubin accepted region was found by the numerical search (several instruments); this is not a "
+            "proof that the set is empty"
+        )
     for label, pv in (("Sargan", sargan_p), ("Hansen J", hansen_p)):
         if pv is not None and pv < 0.05:
             warnings.append(f"over-identification rejected ({label} p = {pv:.3g}): an instrument looks invalid")
@@ -460,9 +593,13 @@ def fit_elasticity_iv(
         hansen_p,
         "HC1" if groups is None else "cluster-robust (by bond)",
         n_clusters,
-        ar_set,
+        ar.intervals,
         ar_unb,
         unavailable,
+        ar.status,
+        ar.method,
+        ar.exact,
+        ar.note,
     )
 
 

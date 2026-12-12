@@ -34,7 +34,11 @@ peak RSS about 3.1 GiB, see `results/benchmark.md`).
 ## Parallel semantics (tested, `tests/unit/test_parallel_failures.py`)
 
 A worker that dies, exceeds `timeout_s`, or raises aborts the whole run with a typed `ExecutionError` (or the worker's own
-typed error); queued slices are cancelled and a partial result is never returned. A run after a failed run is correct.
+typed error); a partial result is never returned. `shutdown(cancel_futures=True)` alone only drops *queued* slices and leaves a
+running one holding its process, so on failure the worker processes are also terminated explicitly (SIGTERM, then SIGKILL),
+using a snapshot of the executor's private `_processes` taken before shutdown (there is no public handle; if a Python release
+removes it the snapshot is empty and cleanup degrades to the plain shutdown). `test_running_workers_are_terminated_not_left_to_finish`
+fails if the termination is removed. A run after a failed run is correct.
 Contiguous slices concatenated in order give output byte-identical to serial (`tests/unit/test_parallel.py`, and `make
 bench-parallel` checks it before timing). Byte-identity across *different CPUs or BLAS builds* is not claimed.
 

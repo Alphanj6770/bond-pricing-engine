@@ -12,12 +12,12 @@ REV := $(shell r=$$(git rev-parse HEAD 2>/dev/null) && { [ -z "$$(git status --p
 # Optional files inside IN= that `make evaluate-all` picks up: demand.csv (+ CONTROLS/INSTRUMENTS) and quotes.csv.
 CONTROLS ?=
 INSTRUMENTS ?=
-REQUIRE_FRESH ?= 0
+ALLOW_STALE ?= 0
 DOCKER_RUN = docker run --rm --network none --label bondforge.run=$(RUN_LABEL) --user "$$(id -u):$$(id -g)"
 # Demo-generated files in results/ (benchmark.*, montecarlo.*, oracle_matrix.csv are committed evidence, never listed here).
 GENERATED = prices.json prices.csv cashflows.csv risk.csv scenarios.csv verify.json elasticity.json benchmark_mini.json report.md DEMO_FAILED.txt analytics.json analytics.csv key_rates.csv
 
-.PHONY: build run evaluate evaluate-fresh evaluate-all run-local test test-api test-frontend oracle benchmark bench-parallel montecarlo check clean venv serve web coverage analyze
+.PHONY: build run check-image print-rev evaluate evaluate-fresh evaluate-all run-local test test-api test-frontend oracle benchmark bench-parallel montecarlo check clean venv serve web coverage analyze
 
 build:
 	docker build --build-arg SOURCE_REV=$(REV) -t $(IMAGE) .
@@ -31,14 +31,21 @@ run: build
 	echo "demo artifacts written to: $$out"
 
 # Price your own portfolio with the existing CLI: read-only input mount, fresh output directory, batch engine, strict.
-# IN=dir with bonds.json, calendars.json, market.json. Builds the image if it does not exist; an image built from a
-# different source revision triggers a warning (REQUIRE_FRESH=1 makes it an error; `make evaluate-fresh` rebuilds first).
-evaluate:
+# Shared by `evaluate` and `evaluate-all`: build the image if it is missing, and REFUSE to run an image whose recorded
+# source revision differs from the tree (ALLOW_STALE=1 overrides with a warning; `make evaluate-fresh` rebuilds instead).
+check-image:
 	@docker image inspect $(IMAGE) >/dev/null 2>&1 || { echo "image $(IMAGE) not found: building it first" >&2; $(MAKE) --no-print-directory build; }
 	@have=$$(docker image inspect $(IMAGE) --format '{{ index .Config.Labels "bondforge.source_rev" }}' 2>/dev/null); \
 	if [ "$$have" != "$(REV)" ]; then \
-	  echo "WARNING: image $(IMAGE) was built from source revision '$$have' but the tree is at '$(REV)'; run 'make evaluate-fresh' to rebuild" >&2; \
-	  [ "$(REQUIRE_FRESH)" = "1" ] && exit 1; true; fi
+	  echo "image $(IMAGE) was built from source revision '$$have' but the tree is at '$(REV)': it may run obsolete code" >&2; \
+	  if [ "$(ALLOW_STALE)" = "1" ]; then echo "WARNING: continuing because ALLOW_STALE=1" >&2; \
+	  else echo "refusing to evaluate: run 'make evaluate-fresh' (or 'make build'), or set ALLOW_STALE=1" >&2; exit 1; fi; fi
+
+print-rev:
+	@echo $(REV)
+
+# IN=dir with bonds.json, calendars.json, market.json.
+evaluate: check-image
 	@in=$$(cd "$(IN)" && pwd -P) && out=$$(./scripts/new_run_dir.sh "$(OUT_ROOT)" evaluate) && \
 	echo "input (read-only): $$in" && echo "evaluate output directory: $$out" && \
 	$(DOCKER_RUN) --mount "type=bind,source=$$in,target=/input,readonly" --mount "type=bind,source=$$out,target=/out" \
@@ -51,9 +58,8 @@ evaluate-fresh: build
 	@$(MAKE) --no-print-directory evaluate
 
 # The general evaluator: price + verify + risk + explain, plus analytics / elasticity when quotes.csv / demand.csv are in
-# IN. Writes a completion manifest.json into a fresh directory. Offline, read-only input, non-root.
-evaluate-all:
-	@docker image inspect $(IMAGE) >/dev/null 2>&1 || { echo "image $(IMAGE) not found: building it first" >&2; $(MAKE) --no-print-directory build; }
+# IN. Writes a completion manifest.json into a fresh directory. Offline, read-only input, non-root. Same freshness check.
+evaluate-all: check-image
 	@in=$$(cd "$(IN)" && pwd -P) && out=$$(./scripts/new_run_dir.sh "$(OUT_ROOT)" evaluate-all) && \
 	extra="" && \
 	{ [ ! -f "$$in/quotes.csv" ] || extra="$$extra --quotes /input/quotes.csv"; } && \
