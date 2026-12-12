@@ -1,5 +1,5 @@
 # Base image pinned by digest (the multi-arch index for python:3.12-slim-bookworm, resolved 2026-12-11).
-# Only linux/arm64 has been built and tested by the author; the digest also resolves linux/amd64.
+# Validated on linux/arm64 locally and on native linux/amd64 in GitHub Actions.
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 
 ENV PYTHONHASHSEED=0 \
