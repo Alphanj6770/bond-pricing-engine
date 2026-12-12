@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "bonds": [
+    {
+      "bond_id": "EX-IRREGULAR",
+      "instrument_type": "FIXED_RATE_BULLET",
+      "currency": "INR",
+      "notional": "1000000",
+      "coupon_rate": "0.0625",
+      "issue_date": "2026-10-01",
+      "accrual_start_date": "2026-10-01",
+      "maturity_date": "2030-12-15",
+      "coupon_frequency": 2,
+      "day_count": "ACT_ACT_ICMA",
+      "calendar_id": "WEEKEND_ONLY",
+      "payment_convention": "MODIFIED_FOLLOWING",
+      "end_of_month": false,
+      "first_coupon_date": "2027-06-15",
+      "settlement_lag_business_days": 1,
+      "redemption_percent": "100",
+      "curve_id": "C"
+    },
+    {
+      "bond_id": "EX-ZERO",
+      "instrument_type": "ZERO_COUPON",
+      "currency": "INR",
+      "notional": "1000",
+      "issue_date": "2026-12-01",
+      "accrual_start_date": "2026-12-01",
+      "maturity_date": "2027-12-15",
+      "calendar_id": "WEEKEND_ONLY",
+      "payment_convention": "FOLLOWING",
+      "curve_id": "C"
+    }
+  ]
+}

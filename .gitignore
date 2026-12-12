@@ -68,3 +68,4 @@ results/*.csv
 
 # per-invocation outputs of make run / make evaluate
 runs/
+evidence/

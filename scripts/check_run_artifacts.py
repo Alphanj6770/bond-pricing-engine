@@ -2,12 +2,14 @@
 
     python scripts/check_run_artifacts.py demo   RUN_DIR [--log LOG]
     python scripts/check_run_artifacts.py custom RUN_DIR
+    python scripts/check_run_artifacts.py manifest RUN_DIR      (an `evaluate-all` run: manifest.json is the completion marker)
 
 Exit 0 only if every check holds; each failure is printed. Reads files only; never writes.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -126,13 +128,47 @@ def check_custom(run: Path) -> list[str]:
     return bad
 
 
+def check_manifest(run: Path) -> list[str]:
+    """An `evaluate-all` directory is complete only if manifest.json exists, says COMPLETE, its digest recomputes, and
+    every listed artifact exists with the recorded sha256 (and no unlisted file is present)."""
+    path = run / "manifest.json"
+    if not path.is_file():
+        return ["manifest.json is missing: the run was interrupted or never finished"]
+    m = json.loads(path.read_text())
+    bad: list[str] = []
+    det = m.get("deterministic", {})
+    if m.get("result") != "COMPLETE" or det.get("exit_status") != 0:
+        bad.append(f"manifest result is {m.get('result')!r}, exit_status {det.get('exit_status')!r}")
+    digest = hashlib.sha256(json.dumps(det, sort_keys=True).encode()).hexdigest()
+    if digest != m.get("deterministic_digest_sha256"):
+        bad.append("deterministic digest does not match the manifest content")
+    listed = det.get("artifacts", {})
+    for name, want in listed.items():
+        f = run / name
+        if not f.is_file():
+            bad.append(f"listed artifact missing: {name}")
+        elif hashlib.sha256(f.read_bytes()).hexdigest() != want:
+            bad.append(f"artifact changed since the manifest was written: {name}")
+    extra = {p.name for p in run.iterdir()} - set(listed) - {"manifest.json"}
+    if extra:
+        bad.append(f"files not in the manifest: {sorted(extra)}")
+    for stage in ("load", "price", "verify", "risk", "explain"):
+        if det.get("stages", {}).get(stage, {}).get("status") != "OK":
+            bad.append(f"stage {stage} is not OK")
+    return bad
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) < 2 or argv[0] not in {"demo", "custom"}:
+    if len(argv) < 2 or argv[0] not in {"demo", "custom", "manifest"}:
         print(__doc__)
         return 2
     run = Path(argv[1])
     log = Path(argv[argv.index("--log") + 1]) if "--log" in argv else None
-    bad = check_demo(run, log) if argv[0] == "demo" else check_custom(run)
+    bad = {
+        "demo": lambda: check_demo(run, log),
+        "custom": lambda: check_custom(run),
+        "manifest": lambda: check_manifest(run),
+    }[argv[0]]()
     for b in bad:
         print(f"FAIL: {b}", file=sys.stderr)
     print(f"{argv[0]} artifacts in {run}: {'OK' if not bad else f'{len(bad)} problem(s)'}")

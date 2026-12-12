@@ -94,7 +94,7 @@ def one_fit_iv(seed: int, n_total: int, beta: float, dgp: synth.DGP) -> dict[str
         "hi": r.ci_95[1],
         "covered": bool(r.ci_95[0] <= beta <= r.ci_95[1]),
         "first_stage_f": r.first_stage_f,
-        "dwh_reject_5pct": bool(r.endogeneity_p < 0.05),
+        "dwh_reject_5pct": None if r.endogeneity_p is None else bool(r.endogeneity_p < 0.05),
     }
 
 
@@ -109,8 +109,10 @@ def run_iv(n_seeds: int) -> list[dict[str, Any]]:
                 ok = [r for r in rows if r["status"] == "OK"]
                 cell = {"estimator": "iv_2sls", "design": dgp, "n": n_total, "beta_true": beta, **summarise(rows, beta)}
                 if ok:
-                    cell["median_first_stage_f"] = float(np.median([r["first_stage_f"] for r in ok]))
-                    cell["dwh_rejection_rate_5pct"] = float(np.mean([r["dwh_reject_5pct"] for r in ok]))
+                    fs = [r["first_stage_f"] for r in ok if r["first_stage_f"] is not None]
+                    dwh = [r["dwh_reject_5pct"] for r in ok if r["dwh_reject_5pct"] is not None]
+                    cell["median_first_stage_f"] = float(np.median(fs)) if fs else float("nan")
+                    cell["dwh_rejection_rate_5pct"] = float(np.mean(dwh)) if dwh else float("nan")
                 cells.append(cell)
     return cells
 

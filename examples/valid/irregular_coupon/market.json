@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "snapshot_id": "example-2026-12-10",
+  "valuation_date": "2026-12-10",
+  "curves": [
+    {
+      "curve_id": "C",
+      "currency": "INR",
+      "quote_type": "CONTINUOUS_ZERO_RATE",
+      "curve_day_count": "ACT_365F",
+      "interpolation": "LOG_LINEAR_DF",
+      "extrapolation": "ERROR",
+      "nodes": [
+        {
+          "date": "2027-12-10",
+          "value": "0.065"
+        },
+        {
+          "date": "2031-12-10",
+          "value": "0.0725"
+        }
+      ]
+    }
+  ]
+}

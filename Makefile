@@ -7,14 +7,20 @@ IN ?= tests/fixtures/unseen_zero
 ENGINE ?= batch
 # Lets CI find and remove only the container it started.
 RUN_LABEL ?= manual
+# Source identity stamped into the image (label + BONDFORGE_COMMIT): the full commit, plus -dirty if the worktree differs.
+REV := $(shell r=$$(git rev-parse HEAD 2>/dev/null) && { [ -z "$$(git status --porcelain 2>/dev/null)" ] && echo $$r || echo $$r-dirty; } || echo unknown)
+# Optional files inside IN= that `make evaluate-all` picks up: demand.csv (+ CONTROLS/INSTRUMENTS) and quotes.csv.
+CONTROLS ?=
+INSTRUMENTS ?=
+REQUIRE_FRESH ?= 0
 DOCKER_RUN = docker run --rm --network none --label bondforge.run=$(RUN_LABEL) --user "$$(id -u):$$(id -g)"
 # Demo-generated files in results/ (benchmark.*, montecarlo.*, oracle_matrix.csv are committed evidence, never listed here).
 GENERATED = prices.json prices.csv cashflows.csv risk.csv scenarios.csv verify.json elasticity.json benchmark_mini.json report.md DEMO_FAILED.txt analytics.json analytics.csv key_rates.csv
 
-.PHONY: build run evaluate run-local test test-api test-frontend oracle benchmark bench-parallel montecarlo check clean venv serve web coverage analyze
+.PHONY: build run evaluate evaluate-fresh evaluate-all run-local test test-api test-frontend oracle benchmark bench-parallel montecarlo check clean venv serve web coverage analyze
 
 build:
-	docker build -t $(IMAGE) .
+	docker build --build-arg SOURCE_REV=$(REV) -t $(IMAGE) .
 
 # The documented one-command route: build the pinned image, then run the end-to-end demo OFFLINE (--network none)
 # into a new directory whose absolute host path is printed. A failed run keeps its own directory and exits nonzero.
@@ -25,15 +31,38 @@ run: build
 	echo "demo artifacts written to: $$out"
 
 # Price your own portfolio with the existing CLI: read-only input mount, fresh output directory, batch engine, strict.
-# Needs the image (run `make build` or `make run` first). IN=dir with bonds.json, calendars.json, market.json.
+# IN=dir with bonds.json, calendars.json, market.json. Builds the image if it does not exist; an image built from a
+# different source revision triggers a warning (REQUIRE_FRESH=1 makes it an error; `make evaluate-fresh` rebuilds first).
 evaluate:
-	@docker image inspect $(IMAGE) >/dev/null 2>&1 || { echo "image $(IMAGE) not found: run 'make build' first" >&2; exit 1; }
+	@docker image inspect $(IMAGE) >/dev/null 2>&1 || { echo "image $(IMAGE) not found: building it first" >&2; $(MAKE) --no-print-directory build; }
+	@have=$$(docker image inspect $(IMAGE) --format '{{ index .Config.Labels "bondforge.source_rev" }}' 2>/dev/null); \
+	if [ "$$have" != "$(REV)" ]; then \
+	  echo "WARNING: image $(IMAGE) was built from source revision '$$have' but the tree is at '$(REV)'; run 'make evaluate-fresh' to rebuild" >&2; \
+	  [ "$(REQUIRE_FRESH)" = "1" ] && exit 1; true; fi
 	@in=$$(cd "$(IN)" && pwd -P) && out=$$(./scripts/new_run_dir.sh "$(OUT_ROOT)" evaluate) && \
 	echo "input (read-only): $$in" && echo "evaluate output directory: $$out" && \
 	$(DOCKER_RUN) --mount "type=bind,source=$$in,target=/input,readonly" --mount "type=bind,source=$$out,target=/out" \
 	  $(IMAGE) python -m bondforge price --bonds /input/bonds.json --calendars /input/calendars.json \
 	  --market /input/market.json --engine $(ENGINE) --strict --output /out/prices.json --csv /out/prices.csv && \
 	echo "evaluate artifacts written to: $$out"
+
+# Rebuild the image from the current tree, then evaluate: never uses a stale image.
+evaluate-fresh: build
+	@$(MAKE) --no-print-directory evaluate
+
+# The general evaluator: price + verify + risk + explain, plus analytics / elasticity when quotes.csv / demand.csv are in
+# IN. Writes a completion manifest.json into a fresh directory. Offline, read-only input, non-root.
+evaluate-all:
+	@docker image inspect $(IMAGE) >/dev/null 2>&1 || { echo "image $(IMAGE) not found: building it first" >&2; $(MAKE) --no-print-directory build; }
+	@in=$$(cd "$(IN)" && pwd -P) && out=$$(./scripts/new_run_dir.sh "$(OUT_ROOT)" evaluate-all) && \
+	extra="" && \
+	{ [ ! -f "$$in/quotes.csv" ] || extra="$$extra --quotes /input/quotes.csv"; } && \
+	{ [ ! -f "$$in/demand.csv" ] || extra="$$extra --demand /input/demand.csv --controls '$(CONTROLS)' --instruments '$(INSTRUMENTS)'"; } && \
+	echo "input (read-only): $$in" && echo "evaluate-all output directory: $$out" && \
+	$(DOCKER_RUN) --mount "type=bind,source=$$in,target=/input,readonly" --mount "type=bind,source=$$out,target=/out" \
+	  $(IMAGE) sh -c "python -m bondforge evaluate-all --bonds /input/bonds.json --calendars /input/calendars.json \
+	  --market /input/market.json --engine $(ENGINE) --strict --out /out $$extra" && \
+	echo "evaluate-all artifacts and manifest.json written to: $$out"
 
 venv:
 	uv venv --python 3.12 .venv

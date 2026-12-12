@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bondforge/market.schema.json",
+  "title": "bondforge market snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "snapshot_id",
+    "valuation_date",
+    "curves"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "snapshot_id": {
+      "type": "string"
+    },
+    "valuation_date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "ISO date YYYY-MM-DD, supported range 1900-01-01..2200-12-31"
+    },
+    "curves": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "currency",
+          "curve_id",
+          "nodes",
+          "quote_type"
+        ],
+        "properties": {
+          "curve_id": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "quote_type": {
+            "enum": [
+              "CONTINUOUS_ZERO_RATE",
+              "DISCOUNT_FACTOR"
+            ],
+            "description": "CONTINUOUS_ZERO_RATE: value is a decimal rate (0.07 = 7%), continuously compounded ACT/365F; DISCOUNT_FACTOR: value is the discount factor from the valuation date"
+          },
+          "curve_day_count": {
+            "const": "ACT_365F"
+          },
+          "interpolation": {
+            "const": "LOG_LINEAR_DF"
+          },
+          "extrapolation": {
+            "const": "ERROR",
+            "description": "dates beyond the last node are an error, never extrapolated"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "date",
+                "value"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                  "description": "ISO date YYYY-MM-DD, supported range 1900-01-01..2200-12-31"
+                },
+                "value": {
+                  "type": "string",
+                  "pattern": "^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?$",
+                  "description": "exact decimal as a STRING (a JSON number is also accepted and read as its exact decimal text); at most 128 significant digits"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

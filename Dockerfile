@@ -24,6 +24,13 @@ COPY api ./api
 COPY tests ./tests
 COPY benchmarks ./benchmarks
 COPY scripts ./scripts
+COPY schemas ./schemas
+COPY examples ./examples
 RUN mkdir -p results
+
+# Source identity (set by `make build`; last so it never invalidates the dependency layers above).
+ARG SOURCE_REV=unknown
+ENV BONDFORGE_COMMIT=$SOURCE_REV
+LABEL bondforge.source_rev=$SOURCE_REV
 
 CMD ["python", "-m", "bondforge", "demo"]

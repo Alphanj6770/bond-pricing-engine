@@ -59,6 +59,12 @@ def build_parser() -> argparse.ArgumentParser:
     an.add_argument("--csv", help="also write a one-row-per-bond CSV summary")
     an.add_argument("--key-rates-csv", help="also write the long-format key-rate table")
     an.add_argument("--strict", action="store_true", help="non-zero exit if any row or quote could not be analysed")
+    ea = sub.add_parser(
+        "evaluate-all", help="price, verify, risk, explain (+ optional analytics/elasticity) into a new directory"
+    )
+    from bondforge.evaluate import add_arguments as _evaluate_arguments
+
+    _evaluate_arguments(ea)
     ex = sub.add_parser("explain", help="hand-trace one bond")
     _inputs(ex)
     ex.add_argument("--bond-id", required=True)
@@ -77,6 +83,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--instruments",
         default="",
         help="comma-separated instrument columns: also fit 2SLS with first-stage F, endogeneity and Sargan tests",
+    )
+    e.add_argument(
+        "--cluster-by-bond",
+        action="store_true",
+        help="with --instruments: cluster-robust 2SLS standard errors by bond (needs at least 10 bonds)",
     )
     e.add_argument("--output", default="results/elasticity.json")
     e.add_argument("--bonds"), e.add_argument("--calendars"), e.add_argument("--market")
@@ -120,6 +131,10 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
         montecarlo.run_and_write(args.seeds, args.out)
         return 0
+    if args.command == "evaluate-all":
+        from bondforge.evaluate import evaluate_all
+
+        return evaluate_all(args)
     from bondforge import demo as D
     from bondforge.pipeline import compile_rows, resolve_rows
 
@@ -139,7 +154,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             rows = resolve_rows(compile_rows(specs, cals), market)
         controls = tuple(c for c in args.controls.split(",") if c)
         instruments = tuple(c for c in args.instruments.split(",") if c)
-        report = D.elasticity_report(args.input, controls, rows, market, instruments)
+        report = D.elasticity_report(args.input, controls, rows, market, instruments, args.cluster_by_bond)
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         D.dump(Path(args.output), report)
         print(
@@ -150,11 +165,19 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         if "iv_2sls" in report:
             iv = report["iv_2sls"]
             fs, en = iv["first_stage"], iv["endogeneity_test"]
-            print(
-                f"2SLS beta = {iv['elasticity']:.4f} (HC1 se {iv['standard_error_hc1']:.4f}, 95% CI "
-                f"[{iv['ci_95'][0]:.3f}, {iv['ci_95'][1]:.3f}]); first-stage robust F = {fs['robust_f']:.1f}"
-                f"{' (WEAK)' if fs['weak_instrument'] else ''}; endogeneity p = {en['p_value']:.3g}"
+            f_txt = "unavailable" if fs["robust_f"] is None else f"{fs['robust_f']:.1f}"
+            p_txt = "unavailable" if en["p_value"] is None else f"{en['p_value']:.3g}"
+            weak_txt = (
+                " (WEAK)" if fs["weak_instrument"] else " (strength unknown)" if fs["weak_instrument"] is None else ""
             )
+            print(
+                f"2SLS beta = {iv['elasticity']:.4f} ({iv['covariance']} se {iv['standard_error_hc1']:.4f}, 95% CI "
+                f"[{iv['ci_95'][0]:.3f}, {iv['ci_95'][1]:.3f}]); first-stage robust F = {f_txt}{weak_txt}; "
+                f"endogeneity p = {p_txt}"
+            )
+            ar = iv["weak_iv_robust"]
+            if ar["confidence_set_95"] is not None:
+                print(f"Anderson-Rubin 95% set (weak-IV robust): {ar['confidence_set_95']} unbounded={ar['unbounded']}")
         return 0
 
     specs, cals, market = D.load_inputs(args.bonds, args.calendars, args.market)

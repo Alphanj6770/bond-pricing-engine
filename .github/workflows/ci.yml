@@ -4,8 +4,10 @@ jobs:
   container:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t bondforge:ci .
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Report template check (section headings, wc -w <= 800, header fields; never edits the file)
+        run: python3 scripts/check_submission.py SUBMISSION.md
+      - run: docker build --build-arg SOURCE_REV="$GITHUB_SHA" -t bondforge:ci .
       - name: Lint and type-check inside the pinned image
         run: |
           docker run --rm bondforge:ci python -m ruff check src tests api benchmarks
@@ -20,7 +22,7 @@ jobs:
     env:
       RUN_LABEL: ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Provenance (tested commit, worktree, platform, lockfile, cache)
         run: |
           set -eu
@@ -84,10 +86,21 @@ jobs:
           docker run --rm --network none --user "$(id -u):$(id -g)" \
             --mount "type=bind,source=$PWD/runs,target=/runs,readonly" \
             bondforge:latest python scripts/check_run_artifacts.py custom "/runs/$(basename "$(ls -d runs/evaluate-*)")"
+      - name: General evaluator on the same image (unseen irregular-coupon example, manifest verified)
+        run: |
+          set -eu
+          before=$(docker image inspect bondforge:latest --format '{{.Id}}')
+          make evaluate-all IN=examples/valid/irregular_coupon > evidence/evaluate-all.log 2>&1 || { cat evidence/evaluate-all.log; exit 1; }
+          cat evidence/evaluate-all.log
+          test "$before" = "$(docker image inspect bondforge:latest --format '{{.Id}}')"
+          test "$(ls -d runs/evaluate-all-* | wc -l)" -eq 1
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            --mount "type=bind,source=$PWD/runs,target=/runs,readonly" \
+            bondforge:latest python scripts/check_run_artifacts.py manifest "/runs/$(basename "$(ls -d runs/evaluate-all-*)")"
       - name: Stop only the containers this job started
         if: always()
         run: docker ps -q --filter "label=bondforge.run=$RUN_LABEL" | xargs -r docker kill
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: cold-run-evidence
@@ -101,8 +114,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: "npm"

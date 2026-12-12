@@ -89,6 +89,7 @@ def elasticity_report(
     rows: list[Row] | None,
     market: CompiledMarket | None,
     instruments: tuple[str, ...] = (),
+    cluster_by_bond: bool = False,
 ) -> dict[str, Any]:
     ds = load_demand_csv(ds_path, controls, instruments)
     res = fit_dataset(ds)
@@ -96,7 +97,7 @@ def elasticity_report(
     if instruments:  # reported next to OLS; the scenarios and the rate bridge below keep using the OLS beta
         from bondforge.demand.iv import fit_dataset_iv
 
-        out["iv_2sls"] = fit_dataset_iv(ds).to_dict()
+        out["iv_2sls"] = fit_dataset_iv(ds, cluster_by_bond).to_dict()
     by_bond: dict[str, list[float]] = {}
     for o in ds.observations:
         by_bond.setdefault(o.bond_id, []).append(o.price)
@@ -179,6 +180,53 @@ def elasticity_report(
     out["bridge_unavailable"] = unavailable
     out["finite_curve_shocks"] = shocks
     return out
+
+
+def risk_tables(
+    resolved: list[Row], market: CompiledMarket
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """Per-bond risk rows (YTM, yield and curve duration/convexity/DV01) and 9-point curve scenarios for every
+    resolved bond, plus the error messages of bonds whose risk could not be computed."""
+    risk_rows: list[dict[str, Any]] = []
+    scen_rows: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for r in resolved:
+        if not isinstance(r, ResolvedBond):
+            continue
+        bid = r.contract.spec.bond_id
+        try:
+            cv = market.curve(r.contract.spec.curve_id)
+            cr = curve_risk(r, cv)
+        except BondforgeError as e:
+            errors.append(f"risk for {bid}: {e.error_type}: {e.message}")
+            continue
+        row: dict[str, Any] = {
+            "bond_id": bid,
+            "dirty_amount": cr.dirty,
+            "curve_duration_years": cr.curve_duration,
+            "curve_convexity": cr.curve_convexity,
+            "curve_dv01_amount": cr.curve_dv01,
+        }
+        try:  # periodic YTM at the model clean price; null with a reason if it cannot be bracketed
+            yr = ytm_from_clean_price(r, price_scalar(r, cv).clean_per_100)
+            row.update(
+                ytm=yr.ytm,
+                yield_modified_duration_years=yr.modified_duration,
+                yield_convexity=yr.convexity,
+                yield_dv01_amount=yr.yield_dv01,
+                ytm_reason="",
+            )
+        except BondforgeError as e:
+            row.update(
+                ytm=None,
+                yield_modified_duration_years=None,
+                yield_convexity=None,
+                yield_dv01_amount=None,
+                ytm_reason=e.message,
+            )
+        risk_rows.append(row)
+        scen_rows += [{"bond_id": bid, **s} for s in cr.scenarios]
+    return risk_rows, scen_rows, errors
 
 
 DEMO_ARTIFACTS = (
@@ -294,42 +342,9 @@ def run_demo(data_dir: str, out_dir: str, log: Callable[[str], None] = print) ->
     mini: dict[str, Any] | None = None
     if ok:
         log("[4/7] risk (YTM, yield and curve duration/convexity/DV01, 9-point curve scenarios)")
-        for r in resolved:
-            if not isinstance(r, ResolvedBond):
-                continue
-            bid = r.contract.spec.bond_id
-            try:
-                cv = market.curve(r.contract.spec.curve_id)
-                cr = curve_risk(r, cv)
-            except BondforgeError as e:
-                problem(f"risk for {bid}: {e.error_type}: {e.message}")
-                continue
-            row: dict[str, Any] = {
-                "bond_id": bid,
-                "dirty_amount": cr.dirty,
-                "curve_duration_years": cr.curve_duration,
-                "curve_convexity": cr.curve_convexity,
-                "curve_dv01_amount": cr.curve_dv01,
-            }
-            try:  # periodic YTM at the model clean price; null with a reason if it cannot be bracketed
-                yr = ytm_from_clean_price(r, price_scalar(r, cv).clean_per_100)
-                row.update(
-                    ytm=yr.ytm,
-                    yield_modified_duration_years=yr.modified_duration,
-                    yield_convexity=yr.convexity,
-                    yield_dv01_amount=yr.yield_dv01,
-                    ytm_reason="",
-                )
-            except BondforgeError as e:
-                row.update(
-                    ytm=None,
-                    yield_modified_duration_years=None,
-                    yield_convexity=None,
-                    yield_dv01_amount=None,
-                    ytm_reason=e.message,
-                )
-            risk_rows.append(row)
-            scen_rows += [{"bond_id": bid, **s} for s in cr.scenarios]
+        risk_rows, scen_rows, risk_errors = risk_tables(resolved, market)
+        for msg in risk_errors:
+            problem(msg)
         if risk_rows:
             write_csv(out / "risk.csv", risk_rows, list(risk_rows[0]))
             write_csv(out / "scenarios.csv", scen_rows, list(scen_rows[0]))

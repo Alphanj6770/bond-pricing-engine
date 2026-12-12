@@ -1,0 +1,38 @@
+{
+  "INV-MISSING-FIELD": {
+    "error_type": "ValidationError",
+    "detectable_by_json_schema": true
+  },
+  "INV-UNKNOWN-FIELD": {
+    "error_type": "ValidationError",
+    "detectable_by_json_schema": true
+  },
+  "INV-BAD-DAYCOUNT": {
+    "error_type": "UnsupportedConventionError",
+    "detectable_by_json_schema": true
+  },
+  "INV-BAD-FREQUENCY": {
+    "error_type": "ValidationError",
+    "detectable_by_json_schema": true
+  },
+  "INV-BAD-DATE": {
+    "error_type": "ValidationError",
+    "detectable_by_json_schema": false
+  },
+  "INV-COUPON-PERCENT": {
+    "error_type": "ValidationError",
+    "detectable_by_json_schema": false
+  },
+  "INV-EX-COUPON": {
+    "error_type": "UnsupportedConventionError",
+    "detectable_by_json_schema": true
+  },
+  "INV-MATURITY-BEFORE-START": {
+    "error_type": "ValidationError",
+    "detectable_by_json_schema": false
+  },
+  "INV-ZERO-WITH-COUPON": {
+    "error_type": "ValidationError",
+    "detectable_by_json_schema": false
+  }
+}
