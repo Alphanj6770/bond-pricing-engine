@@ -84,11 +84,11 @@ export function ElasticityCard({ report }: { report: ElasticityReport }) {
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
             <div>
               <div className="text-muted">Elasticity (β)</div>
-              <div className="font-mono font-semibold text-base text-accent">{report.elasticity.toFixed(4)}</div>
+              <div className="font-mono font-semibold text-base text-accent">{report.elasticity.toFixed(3)}</div>
             </div>
             <div>
               <div className="text-muted">HC3 Std. Error</div>
-              <div className="font-mono font-semibold text-base">{report.standard_error_hc3.toFixed(4)}</div>
+              <div className="font-mono font-semibold text-base">{report.standard_error_hc3.toFixed(3)}</div>
             </div>
             <div>
               <div className="text-muted">95% CI</div>
@@ -99,7 +99,7 @@ export function ElasticityCard({ report }: { report: ElasticityReport }) {
             <div>
               <div className="text-muted">t-stat</div>
               <div className="font-mono font-medium">
-                {report.t_stat !== null ? report.t_stat.toFixed(4) : report.t_stat_reason ?? "n/a"}
+                {report.t_stat !== null ? report.t_stat.toFixed(2) : report.t_stat_reason ?? "n/a"}
               </div>
             </div>
             <div>
@@ -111,7 +111,7 @@ export function ElasticityCard({ report }: { report: ElasticityReport }) {
             <div>
               <div className="text-muted">κ / max leverage h_ii</div>
               <div className="font-mono font-medium">
-                {report.condition_number.toFixed(1)} / {report.max_leverage.toFixed(4)}
+                {report.condition_number.toFixed(1)} / {report.max_leverage.toFixed(3)}
               </div>
             </div>
           </div>
@@ -119,7 +119,7 @@ export function ElasticityCard({ report }: { report: ElasticityReport }) {
           <div className="space-y-1 pt-2 border-t">
             <div className="flex items-center justify-between text-[11px]">
               <span className="text-muted">Within/Total R²</span>
-              <span className="font-mono font-semibold">{report.r_squared.toFixed(4)}</span>
+              <span className="font-mono font-semibold">{report.r_squared.toFixed(3)}</span>
             </div>
             <Progress value={report.r_squared * 100} color="var(--accent)" />
           </div>
@@ -208,9 +208,9 @@ export function DemandScenarioTable({
               columns={[
                 { key: "bond_id", header: "Bond ID", render: (s) => <span className="font-mono font-medium">{s.bond_id}</span> },
                 { key: "price_change_pct", header: "Clean Price Δ%", align: "right", render: (s) => <Num value={s.price_change_pct} kind="pct" digits={1} /> },
-                { key: "new_price_per_100", header: "New Clean (per 100)", align: "right", render: (s) => <Num value={s.new_price_per_100} digits={4} /> },
-                { key: "demand_ratio", header: "Demand Ratio", align: "right", render: (s) => `${s.demand_ratio.toFixed(4)}×` },
-                { key: "demand_change_pct", header: "Demand Δ%", align: "right", render: (s) => <Num value={s.demand_change_pct} kind="pct" digits={3} className="font-medium" /> },
+                { key: "new_price_per_100", header: "New Clean (per 100)", align: "right", render: (s) => <Num value={s.new_price_per_100} digits={2} /> },
+                { key: "demand_ratio", header: "Demand Ratio", align: "right", render: (s) => `${s.demand_ratio.toFixed(3)}×` },
+                { key: "demand_change_pct", header: "Demand Δ%", align: "right", render: (s) => <Num value={s.demand_change_pct} kind="pct" digits={2} className="font-medium" /> },
                 {
                   key: "warning",
                   header: "Extrapolation",
@@ -233,7 +233,7 @@ export function DemandScenarioTable({
                     cursor={{ fill: "var(--accent-tint)" }}
                     contentStyle={CHART_TOOLTIP_STYLE}
                     formatter={(val: unknown, name: string) => [
-                      `${Number(val).toFixed(3)}%`,
+                      `${Number(val).toFixed(2)}%`,
                       `${name.replace("s_", "")} bp shock`,
                     ]}
                   />
@@ -249,9 +249,9 @@ export function DemandScenarioTable({
               columns={[
                 { key: "bond_id", header: "Bond ID", render: (s) => <span className="font-mono font-medium">{s.bond_id}</span> },
                 { key: "curve_shock_bp", header: "Curve Shock (bp)", align: "right", render: (s) => <Num value={s.curve_shock_bp} kind="bp" /> },
-                { key: "clean_price_per_100", header: "Clean Price (per 100)", align: "right", render: (s) => <Num value={s.clean_price_per_100} digits={4} /> },
-                { key: "demand_ratio", header: "Demand Ratio", align: "right", render: (s) => `${s.demand_ratio.toFixed(4)}×` },
-                { key: "demand_change_pct", header: "Demand Δ%", align: "right", render: (s) => <Num value={s.demand_change_pct} kind="pct" digits={3} className="font-medium" /> },
+                { key: "clean_price_per_100", header: "Clean Price (per 100)", align: "right", render: (s) => <Num value={s.clean_price_per_100} digits={2} /> },
+                { key: "demand_ratio", header: "Demand Ratio", align: "right", render: (s) => `${s.demand_ratio.toFixed(3)}×` },
+                { key: "demand_change_pct", header: "Demand Δ%", align: "right", render: (s) => <Num value={s.demand_change_pct} kind="pct" digits={2} className="font-medium" /> },
                 {
                   key: "warning",
                   header: "Warning",
@@ -297,11 +297,11 @@ export function RateBridgeTable({
                   key: "clean_price_per_100",
                   header: "Clean (per 100)",
                   align: "right",
-                  render: (b) => (b.clean_price_per_100 !== undefined ? b.clean_price_per_100.toFixed(4) : "n/a"),
+                  render: (b) => (b.clean_price_per_100 !== undefined ? b.clean_price_per_100.toFixed(2) : "n/a"),
                 },
-                { key: "duration_used", header: "D_curve (years)", align: "right", render: (b) => `${b.duration_used.toFixed(4)} y` },
-                { key: "d_ln_q_d_rate", header: "d ln Q / dr", align: "right", render: (b) => b.d_ln_q_d_rate.toFixed(4) },
-                { key: "demand_change_pct_linear", header: "Demand Δ% (+1 bp)", align: "right", render: (b) => <Num value={b.demand_change_pct_linear} kind="pct" digits={5} className="font-medium" /> },
+                { key: "duration_used", header: "D_curve (years)", align: "right", render: (b) => `${b.duration_used.toFixed(2)} y` },
+                { key: "d_ln_q_d_rate", header: "d ln Q / dr", align: "right", render: (b) => b.d_ln_q_d_rate.toFixed(2) },
+                { key: "demand_change_pct_linear", header: "Demand Δ% (+1 bp)", align: "right", render: (b) => <Num value={b.demand_change_pct_linear} kind="pct" digits={3} className="font-medium" /> },
               ]}
             />
           </TabsContent>
@@ -313,10 +313,10 @@ export function RateBridgeTable({
               columns={[
                 { key: "bond_id", header: "Bond ID", render: (b) => <span className="font-mono font-medium">{b.bond_id}</span> },
                 { key: "shock", header: "Shock", render: (b) => <span className="font-mono">{b.shock}</span> },
-                { key: "ytm", header: "YTM (ann.)", align: "right", render: (b) => `${(b.ytm * 100).toFixed(4)}%` },
-                { key: "duration_used", header: "Mod. Dur (years)", align: "right", render: (b) => `${b.duration_used.toFixed(4)} y` },
-                { key: "d_ln_q_d_rate", header: "d ln Q / dy", align: "right", render: (b) => b.d_ln_q_d_rate.toFixed(4) },
-                { key: "demand_change_pct_linear", header: "Demand Δ% (+1 bp)", align: "right", render: (b) => <Num value={b.demand_change_pct_linear} kind="pct" digits={5} className="font-medium" /> },
+                { key: "ytm", header: "YTM (ann.)", align: "right", render: (b) => `${(b.ytm * 100).toFixed(2)}%` },
+                { key: "duration_used", header: "Mod. Dur (years)", align: "right", render: (b) => `${b.duration_used.toFixed(2)} y` },
+                { key: "d_ln_q_d_rate", header: "d ln Q / dy", align: "right", render: (b) => b.d_ln_q_d_rate.toFixed(2) },
+                { key: "demand_change_pct_linear", header: "Demand Δ% (+1 bp)", align: "right", render: (b) => <Num value={b.demand_change_pct_linear} kind="pct" digits={3} className="font-medium" /> },
               ]}
             />
           </TabsContent>

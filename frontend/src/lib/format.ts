@@ -77,6 +77,14 @@ export function formatPct(val: number, decimals = 4): string {
   return `${val >= 0 ? "+" : ""}${val.toFixed(decimals)}%`;
 }
 
+/** A percentage that is usually tiny (e.g. a Taylor approximation error): 3 decimals, and "≈ 0%" below display
+ * precision instead of a misleading "-0.000%". The exact value stays available in the CSV/JSON outputs. */
+export function formatSmallPct(val: number, decimals = 3): string {
+  if (!Number.isFinite(val)) return String(val);
+  if (Math.abs(val) < 0.5 * 10 ** -decimals) return "≈ 0%";
+  return formatPct(val, decimals);
+}
+
 export function formatRatePct(rate: number, decimals = 3): string {
   if (!Number.isFinite(rate)) return String(rate);
   return `${(rate * 100).toFixed(decimals)}%`;

@@ -266,7 +266,7 @@ export function PortfolioTable({
               </span>
             );
           }
-          return <Num value={item.risk.ytm} kind="rate" digits={3} className="w-full" />;
+          return <Num value={item.risk.ytm} kind="rate" digits={2} className="w-full" />;
         },
       }),
       col.accessor((r) => r.risk?.curve_dv01_amount ?? Number.NEGATIVE_INFINITY, {

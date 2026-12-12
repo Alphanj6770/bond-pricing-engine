@@ -65,7 +65,7 @@ export function ScheduleTable({
           render: (p) => (
             <div className="whitespace-nowrap">
               <span className="font-semibold text-accent">{p.accrual_factor}</span>{" "}
-              <span className="text-muted">({p.accrual_factor_decimal.toFixed(6)})</span>
+              <span className="text-muted">({p.accrual_factor_decimal.toFixed(4)})</span>
               {p.icma_refs && p.icma_refs.length > 0 && (
                 <div className="text-[10px] text-muted mt-0.5">
                   ICMA refs: {p.icma_refs.map(([u, v]) => `[${u}, ${v})`).join("; ")}
@@ -78,7 +78,7 @@ export function ScheduleTable({
           key: "coupon_amount",
           header: `Coupon (${currency})`,
           align: "right",
-          render: (p) => <Num value={p.coupon_amount} digits={4} />,
+          render: (p) => <Num value={p.coupon_amount} digits={2} />,
         },
         {
           key: "eligible",
@@ -123,14 +123,14 @@ export function AccruedDerivation({ data }: { data: ExplainStructured }) {
                   <Badge variant="accent">{data.accrued_year_fraction}</Badge>
                   {data.accrued_year_fraction_decimal !== null && (
                     <span className="text-muted ml-1">
-                      = {data.accrued_year_fraction_decimal.toFixed(10)} years
+                      = {data.accrued_year_fraction_decimal.toFixed(6)} years
                     </span>
                   )}
                 </div>
               )}
               <div>
                 <span className="text-muted">accrued: </span>
-                <Num value={data.accrued_amount} kind="amount" digits={6} currency={data.currency} className="font-semibold" />
+                <Num value={data.accrued_amount} kind="amount" digits={2} currency={data.currency} className="font-semibold" />
               </div>
             </div>
           </div>
@@ -160,7 +160,7 @@ export function DiscountingTable({ data }: { data: ExplainStructured }) {
     <div className="space-y-3">
       <Alert>
         <AlertDescription className="mt-0 font-mono text-[11px]">
-          D_v(s) = exp({data.log_dv_s.toFixed(10)}) = {data.dv_s.toFixed(10)} · flows discounted
+          D_v(s) = exp({data.log_dv_s.toFixed(6)}) = {data.dv_s.toFixed(6)} · flows discounted
           from settlement: D_s(d) = D_v(d) / D_v(s)
         </AlertDescription>
       </Alert>
@@ -197,7 +197,7 @@ export function DiscountingTable({ data }: { data: ExplainStructured }) {
             key: "flow",
             header: `Total Flow (${data.currency})`,
             align: "right",
-            render: (p) => <Num value={p.coupon_amount + p.redemption_amount} digits={4} />,
+            render: (p) => <Num value={p.coupon_amount + p.redemption_amount} digits={2} />,
           },
           {
             key: "dv_d",
@@ -206,9 +206,9 @@ export function DiscountingTable({ data }: { data: ExplainStructured }) {
             render: (p) => (
               <span className="text-muted">
                 {p.dv_d !== undefined
-                  ? p.dv_d.toFixed(10)
+                  ? p.dv_d.toFixed(6)
                   : p.df !== undefined
-                    ? (p.df * data.dv_s).toFixed(10)
+                    ? (p.df * data.dv_s).toFixed(6)
                     : "n/a"}
               </span>
             ),
@@ -217,14 +217,14 @@ export function DiscountingTable({ data }: { data: ExplainStructured }) {
             key: "df",
             header: "D_s(d)",
             align: "right",
-            render: (p) => (p.df !== undefined ? p.df.toFixed(10) : "n/a"),
+            render: (p) => (p.df !== undefined ? p.df.toFixed(6) : "n/a"),
           },
           {
             key: "pv",
             header: `PV (${data.currency})`,
             align: "right",
             render: (p) =>
-              p.pv !== undefined ? <Num value={p.pv} digits={6} className="font-medium" /> : "n/a",
+              p.pv !== undefined ? <Num value={p.pv} digits={2} className="font-medium" /> : "n/a",
           },
         ]}
       />
@@ -253,19 +253,19 @@ export function ReferenceDiffBadge({ data }: { data: ExplainStructured }) {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <div>
             <div className="text-muted">Dirty ({data.currency})</div>
-            <Num value={data.dirty_amount} digits={6} className="font-semibold mt-0.5 text-left" />
+            <Num value={data.dirty_amount} digits={2} className="font-semibold mt-0.5 text-left" />
           </div>
           <div>
             <div className="text-muted">Clean ({data.currency})</div>
-            <Num value={data.clean_amount} digits={6} className="font-semibold mt-0.5 text-left" />
+            <Num value={data.clean_amount} digits={2} className="font-semibold mt-0.5 text-left" />
           </div>
           <div>
             <div className="text-muted">Dirty (per 100)</div>
-            <div className="font-mono font-semibold mt-0.5">{data.dirty_per_100.toFixed(10)}</div>
+            <div className="font-mono font-semibold mt-0.5">{data.dirty_per_100.toFixed(4)}</div>
           </div>
           <div>
             <div className="text-muted">Clean (per 100)</div>
-            <div className="font-mono font-semibold mt-0.5">{data.clean_per_100.toFixed(10)}</div>
+            <div className="font-mono font-semibold mt-0.5">{data.clean_per_100.toFixed(4)}</div>
           </div>
         </div>
         <div className="text-[11px] font-mono text-muted pt-2 border-t break-all">
@@ -373,7 +373,7 @@ export function BondInspector({
                       <span className="text-muted">Coupon: </span>
                       <span className="font-mono">
                         {d.coupon_rate !== null
-                          ? `${(d.coupon_rate * 100).toFixed(4)}% p.a.`
+                          ? `${Number((d.coupon_rate * 100).toFixed(4))}% p.a.`
                           : "0% (zero)"}
                       </span>
                     </div>

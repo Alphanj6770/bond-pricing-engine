@@ -115,7 +115,7 @@ export function PortfolioAnalyticsPanel({
               cursor={{ strokeDasharray: "3 3", stroke: "var(--accent)" }}
               contentStyle={CHART_TOOLTIP_STYLE}
               formatter={(val: unknown, name: string) => [
-                name === "YTM" ? `${Number(val).toFixed(4)}%` : `${Number(val).toFixed(3)} y`,
+                name === "YTM" ? `${Number(val).toFixed(2)}%` : `${Number(val).toFixed(2)} y`,
                 name,
               ]}
               labelFormatter={(_l, payload) =>

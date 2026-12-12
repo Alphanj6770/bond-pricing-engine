@@ -39,7 +39,7 @@ import {
 } from "@/components/ui";
 import { ShiftSlider } from "@/components/ShiftSlider";
 import { EmptyState, ErrorState, LoadingSkeleton } from "@/components/StateViews";
-import { formatDecimalString, formatRatePct } from "@/lib/format";
+import { formatDecimalString, formatRatePct, formatSmallPct } from "@/lib/format";
 import type {
   ApiError,
   CurveSummary,
@@ -115,7 +115,7 @@ export function CurveChart({
                     : name === "compare"
                       ? `${compareCurve?.curve_id ?? "Compare"} (0 bp)`
                       : "Snapshot node";
-              return [mode === "df" ? num.toFixed(6) : `${num.toFixed(4)}%`, label];
+              return [mode === "df" ? num.toFixed(4) : `${num.toFixed(2)}%`, label];
             }}
             labelFormatter={(v) => `t = ${v} years (ACT/365F)`}
           />
@@ -160,10 +160,14 @@ export function ScenarioTable({
       rowStyle={(s) => (s.shift_bp === 0 ? { backgroundColor: "var(--accent-tint)" } : undefined)}
       columns={[
         { key: "shift_bp", header: "Shift (bp)", align: "right", render: (s) => <Num value={s.shift_bp} kind="bp" /> },
-        { key: "dirty", header: `Dirty (${currency})`, align: "right", render: (s) => <Num value={s.dirty} digits={4} /> },
-        { key: "actual_pct_change", header: "Actual Δ%", align: "right", render: (s) => <Num value={s.actual_pct_change} kind="pct" digits={4} /> },
-        { key: "taylor_pct_change", header: "Taylor Δ%", align: "right", render: (s) => <Num value={s.taylor_pct_change} kind="pct" digits={4} className="text-muted" /> },
-        { key: "taylor_error_pct", header: "Taylor Error (%)", align: "right", render: (s) => <Num value={s.taylor_error_pct} kind="pct" digits={5} /> },
+        { key: "dirty", header: `Dirty (${currency})`, align: "right", render: (s) => <Num value={s.dirty} digits={2} /> },
+        { key: "actual_pct_change", header: "Actual Δ%", align: "right", render: (s) => <Num value={s.actual_pct_change} kind="pct" digits={2} /> },
+        { key: "taylor_pct_change", header: "Taylor Δ%", align: "right", render: (s) => <Num value={s.taylor_pct_change} kind="pct" digits={2} className="text-muted" /> },
+        { key: "taylor_error_pct", header: "Taylor Error (%)", align: "right", render: (s) => (
+            <span className="font-mono tabular-nums" title={`${s.taylor_error_pct}%`}>
+              {formatSmallPct(s.taylor_error_pct)}
+            </span>
+          ), },
       ]}
     />
   );
@@ -193,7 +197,7 @@ export function TaylorErrorChart({ scenarios }: { scenarios: ScenarioRow[] }) {
             <RTooltip
               contentStyle={CHART_TOOLTIP_STYLE}
               formatter={(val: unknown, name: string) => [
-                `${Number(val).toFixed(4)}%`,
+                `${Number(val).toFixed(2)}%`,
                 name === "actual" ? "Actual Δ%" : "Taylor (D+C) Δ%",
               ]}
               labelFormatter={(v) => `Parallel shift: ${v} bp`}
@@ -212,12 +216,12 @@ export function TaylorErrorChart({ scenarios }: { scenarios: ScenarioRow[] }) {
           <BarChart data={data} margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
             <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
             <XAxis dataKey="shift_bp" tick={CHART_AXIS_TICK} tickFormatter={(v) => `${v > 0 ? `+${v}` : v}`} />
-            <YAxis tick={CHART_AXIS_TICK} tickFormatter={(v: number) => `${v.toFixed(4)}%`} />
+            <YAxis tick={CHART_AXIS_TICK} tickFormatter={(v: number) => `${v.toFixed(2)}%`} />
             <ReferenceLine y={0} stroke="var(--border)" />
             <RTooltip
               cursor={{ fill: "var(--accent-tint)" }}
               contentStyle={CHART_TOOLTIP_STYLE}
-              formatter={(val: unknown) => [`${Number(val).toFixed(6)}%`, "Taylor Error"]}
+              formatter={(val: unknown) => [formatSmallPct(Number(val)), "Taylor Error"]}
               labelFormatter={(v) => `Shift: ${v} bp`}
             />
             <Bar dataKey="error" fill="var(--accent)" isAnimationActive={false} />
@@ -346,10 +350,10 @@ export function CurveScenariosScreen({
             columns={[
               { key: "date", header: "Node Date", render: (n) => <span className="font-mono">{n.date}</span> },
               { key: "days", header: "Days", align: "right", render: (n) => `${n.days} d` },
-              { key: "years", header: "Years (ACT/365F)", align: "right", render: (n) => `${n.years.toFixed(4)} y` },
+              { key: "years", header: "Years (ACT/365F)", align: "right", render: (n) => `${n.years.toFixed(2)} y` },
               { key: "quote_raw", header: "Raw Quote", align: "right", render: (n) => <span className="text-muted">{n.quote_raw ?? "n/a"}</span> },
-              { key: "df", header: "Base DF", align: "right", render: (n) => n.df.toFixed(8) },
-              { key: "zero_rate", header: "Base Zero Rate", align: "right", render: (n) => formatRatePct(n.zero_rate, 4) },
+              { key: "df", header: "Base DF", align: "right", render: (n) => n.df.toFixed(6) },
+              { key: "zero_rate", header: "Base Zero Rate", align: "right", render: (n) => formatRatePct(n.zero_rate, 3) },
             ]}
           />
         </CardContent>
@@ -384,7 +388,7 @@ export function CurveScenariosScreen({
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Badge variant="secondary" className="cursor-help">
-                        D_curve: {activeRisk.curve_duration_years.toFixed(4)} y
+                        D_curve: {activeRisk.curve_duration_years.toFixed(2)} y
                         <Info className="h-3 w-3" />
                       </Badge>
                     </TooltipTrigger>
@@ -392,7 +396,7 @@ export function CurveScenariosScreen({
                       sum(tau_i * PV_i) / P on continuous zero-rate parallel shifts
                     </TooltipContent>
                   </Tooltip>
-                  <Badge variant="secondary">C_curve: {activeRisk.curve_convexity.toFixed(4)}</Badge>
+                  <Badge variant="secondary">C_curve: {activeRisk.curve_convexity.toFixed(2)}</Badge>
                   <Badge variant="secondary">
                     DV01: {formatDecimalString(activeRisk.curve_dv01_amount, 2)} {activeBond.currency}/bp
                   </Badge>

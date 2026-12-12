@@ -6,6 +6,7 @@ import {
   formatPer100,
   formatRatePct,
   formatSci,
+  formatSmallPct,
 } from "./format";
 
 describe("formatDecimalString", () => {
@@ -35,5 +36,15 @@ describe("formatDecimalString", () => {
       "Outside scope by design"
     );
     expect(errorCategoryNote("SessionNotFoundError").category).toBe("Session expired");
+  });
+});
+
+describe("formatSmallPct", () => {
+  it("shows a readable value or ≈ 0 instead of a signed zero", () => {
+    expect(formatSmallPct(-0.0010311)).toBe("-0.001%");
+    expect(formatSmallPct(0.0123)).toBe("+0.012%");
+    expect(formatSmallPct(-1.99e-6)).toBe("≈ 0%");
+    expect(formatSmallPct(0)).toBe("≈ 0%");
+    expect(formatSmallPct(Number.NaN)).toBe("NaN");
   });
 });
