@@ -395,8 +395,11 @@ def _ran(calls, verb):
 
 
 def _rev():
+    import shutil
     import subprocess
 
+    if shutil.which("make") is None or not (ROOT / "Makefile").exists():
+        pytest.skip("make/Makefile are not in the container image")
     return subprocess.run(
         ["make", "--no-print-directory", "print-rev"], cwd=ROOT, capture_output=True, text=True
     ).stdout.strip()
