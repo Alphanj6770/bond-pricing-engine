@@ -84,11 +84,19 @@ def live_ids_failed(rows: list[Row] | None, bond_id: str) -> list[str]:
 
 
 def elasticity_report(
-    ds_path: str, controls: tuple[str, ...], rows: list[Row] | None, market: CompiledMarket | None
+    ds_path: str,
+    controls: tuple[str, ...],
+    rows: list[Row] | None,
+    market: CompiledMarket | None,
+    instruments: tuple[str, ...] = (),
 ) -> dict[str, Any]:
-    ds = load_demand_csv(ds_path, controls)
+    ds = load_demand_csv(ds_path, controls, instruments)
     res = fit_dataset(ds)
     out = res.to_dict()
+    if instruments:  # reported next to OLS; the scenarios and the rate bridge below keep using the OLS beta
+        from bondforge.demand.iv import fit_dataset_iv
+
+        out["iv_2sls"] = fit_dataset_iv(ds).to_dict()
     by_bond: dict[str, list[float]] = {}
     for o in ds.observations:
         by_bond.setdefault(o.bond_id, []).append(o.price)

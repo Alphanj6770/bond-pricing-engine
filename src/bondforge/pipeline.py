@@ -22,8 +22,15 @@ Row = ResolvedBond | RowFailure
 def compile_rows(
     rows: Sequence[BondSpec | RowFailure], calendars: Mapping[str, Calendar]
 ) -> list[CompiledContract | RowFailure]:
+    return compile_chunk(0, rows, calendars)
+
+
+def compile_chunk(
+    offset: int, rows: Sequence[BondSpec | RowFailure], calendars: Mapping[str, Calendar]
+) -> list[CompiledContract | RowFailure]:
+    """`compile_rows` on a contiguous slice that starts at input row `offset` (row indices in errors stay global)."""
     out: list[CompiledContract | RowFailure] = []
-    for i, r in enumerate(rows):
+    for i, r in enumerate(rows, start=offset):
         if isinstance(r, RowFailure):
             out.append(r)
             continue
@@ -38,7 +45,11 @@ def compile_rows(
 
 
 def resolve_rows(
-    contracts: Sequence[CompiledContract | RowFailure], market: CompiledMarket, settlement_date: date | None = None
+    contracts: Sequence[CompiledContract | RowFailure],
+    market: CompiledMarket,
+    settlement_date: date | None = None,
+    *,
+    index_offset: int = 0,
 ) -> list[Row]:
     if settlement_date is not None and settlement_date < market.valuation_date:
         raise SettlementError(
@@ -46,7 +57,7 @@ def resolve_rows(
             field="settlement_date",
         )
     out: list[Row] = []
-    for i, c in enumerate(contracts):
+    for i, c in enumerate(contracts, start=index_offset):
         if isinstance(c, RowFailure):
             out.append(c)
             continue

@@ -59,3 +59,7 @@ class IdentificationError(BondforgeError):
 
 class MaturedError(SettlementError):
     """Settlement is on/after the final payment; the batch layer reports this as status MATURED."""
+
+
+class SpreadOutOfDomainError(SolverError):
+    """The quoted price needs a Z-spread outside the supported shift domain: a typed refusal, not a solver failure."""

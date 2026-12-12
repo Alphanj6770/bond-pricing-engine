@@ -9,6 +9,10 @@ results/*
 !results/benchmark.json
 !results/montecarlo.md
 !results/montecarlo.json
+!results/montecarlo_iv.md
+!results/montecarlo_iv.json
+!results/parallel_scaling.md
+!results/parallel_scaling.json
 !results/oracle_matrix.csv
 !results/.gitkeep
 *.egg-info/

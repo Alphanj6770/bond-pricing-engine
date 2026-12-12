@@ -46,6 +46,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pr.add_argument("--audit-cashflows", action="store_true")
     pr.add_argument("--strict", action="store_true", help="non-zero exit if any row fails")
+    pr.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="worker processes for large portfolios (>= 2,000 rows); output is identical to --workers 1",
+    )
+    an = sub.add_parser("analyze", help="relative value and risk: YTM, Z-spread, parallel and key-rate durations")
+    _inputs(an)
+    an.add_argument("--quotes", help="CSV with bond_id,clean_price_per_100 (market quotes); optional")
+    an.add_argument("--output", default="results/analytics.json")
+    an.add_argument("--csv", help="also write a one-row-per-bond CSV summary")
+    an.add_argument("--key-rates-csv", help="also write the long-format key-rate table")
+    an.add_argument("--strict", action="store_true", help="non-zero exit if any row or quote could not be analysed")
     ex = sub.add_parser("explain", help="hand-trace one bond")
     _inputs(ex)
     ex.add_argument("--bond-id", required=True)
@@ -60,6 +73,11 @@ def build_parser() -> argparse.ArgumentParser:
     e = sub.add_parser("elasticity", help="fit price elasticity of demand")
     e.add_argument("--input", required=True)
     e.add_argument("--controls", default="", help="comma-separated numeric control columns")
+    e.add_argument(
+        "--instruments",
+        default="",
+        help="comma-separated instrument columns: also fit 2SLS with first-stage F, endogeneity and Sargan tests",
+    )
     e.add_argument("--output", default="results/elasticity.json")
     e.add_argument("--bonds"), e.add_argument("--calendars"), e.add_argument("--market")
     return p
@@ -103,7 +121,7 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         montecarlo.run_and_write(args.seeds, args.out)
         return 0
     from bondforge import demo as D
-    from bondforge.pipeline import compile_rows, price_rows, resolve_rows
+    from bondforge.pipeline import compile_rows, resolve_rows
 
     if args.command == "demo":
         return D.run_demo(args.data, args.out)
@@ -120,7 +138,8 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             specs, cals, market = D.load_inputs(args.bonds, args.calendars, args.market)
             rows = resolve_rows(compile_rows(specs, cals), market)
         controls = tuple(c for c in args.controls.split(",") if c)
-        report = D.elasticity_report(args.input, controls, rows, market)
+        instruments = tuple(c for c in args.instruments.split(",") if c)
+        report = D.elasticity_report(args.input, controls, rows, market, instruments)
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         D.dump(Path(args.output), report)
         print(
@@ -128,13 +147,31 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             f"n = {report['n_used']}; wrote {args.output}"
         )
         print("NOTE: association, not a causal estimate unless price variation is exogenous")
+        if "iv_2sls" in report:
+            iv = report["iv_2sls"]
+            fs, en = iv["first_stage"], iv["endogeneity_test"]
+            print(
+                f"2SLS beta = {iv['elasticity']:.4f} (HC1 se {iv['standard_error_hc1']:.4f}, 95% CI "
+                f"[{iv['ci_95'][0]:.3f}, {iv['ci_95'][1]:.3f}]); first-stage robust F = {fs['robust_f']:.1f}"
+                f"{' (WEAK)' if fs['weak_instrument'] else ''}; endogeneity p = {en['p_value']:.3g}"
+            )
         return 0
 
     specs, cals, market = D.load_inputs(args.bonds, args.calendars, args.market)
     settle = parse_date(args.settlement_date, "settlement_date") if args.settlement_date else None
-    resolved = resolve_rows(compile_rows(specs, cals), market, settle)
     if args.command == "price":
-        priced = price_rows(resolved, market, engine=args.engine, shift_bp=args.shift_bp, audit=args.audit_cashflows)
+        from bondforge.parallel import price_portfolio
+
+        priced = price_portfolio(
+            specs,
+            cals,
+            market,
+            settlement_date=settle,
+            engine=args.engine,
+            shift_bp=args.shift_bp,
+            audit=args.audit_cashflows,
+            workers=args.workers,
+        )
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         D.dump(Path(args.output), priced)
         if args.csv:
@@ -147,6 +184,40 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             print("error: --strict and the portfolio has no bond rows (nothing was priced)", file=sys.stderr)
             return 1
         return 1 if (bad and args.strict) else 0
+    resolved = resolve_rows(compile_rows(specs, cals), market, settle)
+    if args.command == "analyze":
+        from bondforge.analyze import SUMMARY_COLS, analyze_rows, load_quotes, write_key_rates_csv
+
+        quotes = load_quotes(args.quotes) if args.quotes else None
+        report = analyze_rows(resolved, market, quotes)
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        D.dump(Path(args.output), report)
+        if args.csv:
+            D.write_csv(Path(args.csv), report["rows"], SUMMARY_COLS)
+        if args.key_rates_csv:
+            write_key_rates_csv(Path(args.key_rates_csv), report)
+        rows = report["rows"]
+        bad = [r for r in rows if r["status"] != "OK" or "quote_error" in r]
+        print(
+            f"{report['n_ok']} analysed ({report['n_quoted']} with a market quote), {len(rows) - report['n_ok']} not "
+            f"analysed; wrote {args.output}"
+        )
+        for r in rows:
+            if r["status"] == "OK" and "z_spread_bp" in r:
+                print(
+                    f"  {r['bond_id']:<18} clean {r['market_clean_per_100']:>10.4f}  model {r['model_clean_per_100']:>10.4f}  "
+                    f"Z {r['z_spread_bp']:>8.2f} bp  YTM {100 * r['ytm']:>7.4f}%  KRD sum {r['krd_sum']:>7.4f}"
+                )
+        for r in bad:
+            print(
+                f"  {r['bond_id']}: {r.get('error_type') or ''} {r.get('message') or r.get('quote_error')}",
+                file=sys.stderr,
+            )
+        for q in report["unmatched_quotes"]:
+            print(f"  quote for unknown bond_id {q!r} ignored", file=sys.stderr)
+        if args.strict and (bad or report["unmatched_quotes"] or not rows):
+            return 1
+        return 0
     if args.command == "explain":
         from bondforge.contract.settlement import ResolvedBond
         from bondforge.explain import explain_bond

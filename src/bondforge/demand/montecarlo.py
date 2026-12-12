@@ -58,6 +58,96 @@ def one_fit(seed: int, n_total: int, beta: float, dgp: synth.DGP) -> dict[str, A
     }
 
 
+def one_fit_iv(seed: int, n_total: int, beta: float, dgp: synth.DGP) -> dict[str, Any]:
+    """Same dataset as `one_fit` (same seed, same draws), estimated by 2SLS with `cost_shifter` as the instrument."""
+    from bondforge.demand.iv import fit_elasticity_iv
+
+    d = synth.generate(seed, REFS, n_total // len(REFS), beta, dgp=dgp, sigma_p=0.03, sigma_q=0.2)
+    try:
+        r = fit_elasticity_iv(
+            d.bond_ids,
+            d.price,
+            d.quantity,
+            d.cost_shifter[:, None],
+            ("cost_shifter",),
+            np.column_stack([d.market_rate, d.liquidity_score]),
+            ("market_rate", "liquidity_score"),
+        )
+    except BondforgeError as e:
+        return {
+            "status": "FAIL",
+            "error": e.error_type,
+            "beta_hat": None,
+            "se": None,
+            "lo": None,
+            "hi": None,
+            "covered": None,
+            "first_stage_f": None,
+            "dwh_reject_5pct": None,
+        }
+    return {
+        "status": "OK",
+        "error": "",
+        "beta_hat": r.elasticity,
+        "se": r.standard_error,
+        "lo": r.ci_95[0],
+        "hi": r.ci_95[1],
+        "covered": bool(r.ci_95[0] <= beta <= r.ci_95[1]),
+        "first_stage_f": r.first_stage_f,
+        "dwh_reject_5pct": bool(r.endogeneity_p < 0.05),
+    }
+
+
+def run_iv(n_seeds: int) -> list[dict[str, Any]]:
+    """IV calibration cells: the endogenous design (where OLS fails) and the exogenous design (where 2SLS must not
+    break anything and the endogeneity test should reject only ~5% of the time)."""
+    cells: list[dict[str, Any]] = []
+    for dgp in ("exogenous", "endogenous"):
+        for n_total in SIZES:
+            for beta in BETAS:
+                rows = [one_fit_iv(s, n_total, beta, dgp) for s in range(BASE_SEED, BASE_SEED + n_seeds)]
+                ok = [r for r in rows if r["status"] == "OK"]
+                cell = {"estimator": "iv_2sls", "design": dgp, "n": n_total, "beta_true": beta, **summarise(rows, beta)}
+                if ok:
+                    cell["median_first_stage_f"] = float(np.median([r["first_stage_f"] for r in ok]))
+                    cell["dwh_rejection_rate_5pct"] = float(np.mean([r["dwh_reject_5pct"] for r in ok]))
+                cells.append(cell)
+    return cells
+
+
+def write_iv(cells: list[dict[str, Any]], n_seeds: int, out: Path) -> None:
+    (out / "montecarlo_iv.json").write_text(json.dumps(cells, indent=2, allow_nan=False) + "\n")
+    L = [
+        "# 2SLS elasticity calibration (synthetic)",
+        "",
+        f"Same {n_seeds} held-out seeds and datasets as `montecarlo.md` ({BASE_SEED}..{BASE_SEED + n_seeds - 1}); instrument "
+        "`cost_shifter` (a noisy proxy of the generator's exogenous price driver); bond fixed effects and 2 controls; HC1 t-based 95% "
+        "intervals. `DWH reject` is the share of fits where the robust Durbin-Wu-Hausman test rejects exogeneity at 5%.",
+        "",
+        "| design | n | ok / seeds | bias | RMSE | mean CI width | coverage | MC SE | median first-stage F | DWH reject |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for c in cells:
+        if c["n_ok"]:
+            L.append(
+                f"| {c['design']} | {c['n']} | {c['n_ok']}/{c['n_seeds']} | {c['bias']:+.4f} | {c['rmse']:.4f} | "
+                f"{c['mean_ci_width']:.4f} | {c['coverage_95']:.3f} | {c['coverage_mc_se']:.3f} | "
+                f"{c['median_first_stage_f']:.3g} | {c['dwh_rejection_rate_5pct']:.3f} |"
+            )
+        else:
+            L.append(f"| {c['design']} | {c['n']} | 0/{c['n_seeds']} | - | - | - | - | - | - | - |")
+    L += [
+        "",
+        "Reading: in the endogenous design OLS is biased (about +0.34) and its coverage falls to about 0.70 at n=1000 "
+        "(`montecarlo.md`); 2SLS should be close to unbiased with coverage near 0.95. In the exogenous design 2SLS is "
+        "valid but less efficient than OLS (wider intervals: the price of robustness) and the endogeneity test should "
+        "reject about 5% of the time (its size). The test's power is limited when the confounded share of price "
+        "variation is small, as here: failing to reject is not evidence that price is exogenous.",
+    ]
+    (out / "montecarlo_iv.md").write_text("\n".join(L) + "\n")
+    print("\n".join(L))
+
+
 def summarise(rows: list[dict[str, Any]], beta: float) -> dict[str, Any]:
     ok = [r for r in rows if r["status"] == "OK"]
     n = len(ok)
@@ -128,4 +218,5 @@ def run_and_write(n_seeds: int, out_dir: str) -> list[dict[str, Any]]:
     ]
     (out / "montecarlo.md").write_text("\n".join(L) + "\n")
     print("\n".join(L))
+    write_iv(run_iv(n_seeds), n_seeds, out)
     return cells

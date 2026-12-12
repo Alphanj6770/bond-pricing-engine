@@ -19,7 +19,10 @@ The demo, throughput benchmarks, and demand study use synthetic data. A separate
 | Settlement as T+n business days, or an explicit `--settlement-date` | settlement before accrual start, on/after the final payment (`MATURED`), or inside a payment/accrual gap (entitlement there is jurisdiction-specific); ex-coupon trading |
 | Curves of `CONTINUOUS_ZERO_RATE` or `DISCOUNT_FACTOR` nodes, ACT/365F time, log-linear in discount factor | extrapolation beyond the last node, duplicate/unsorted nodes, curves that do not reach the last *adjusted* payment, currency mismatch |
 | YTM (`ACT365F_PERIODIC`), yield and curve duration/convexity/DV01, 9-point curve scenarios, `--shift-bp` | non-positive dirty target, yields outside (-m, 1e4] |
+| Z-spread over the bond's own curve from a clean quote; key-rate (node) durations and KR-DV01 with a portfolio ladder (`analyze`) | quotes needing a spread outside ±105% (`SpreadOutOfDomainError`), duplicate/non-positive quotes |
 | Demand elasticity: log-log OLS, bond fixed effects, HC3, diagnostics, scenarios, Monte Carlo calibration | constant price, rank-deficient or ill-conditioned designs, price/quantity <= 0 (reported as exclusions), < 10 residual d.o.f. |
+| 2SLS elasticity with instruments: HC1 errors, robust first-stage F (weak if < 10), Durbin-Wu-Hausman endogeneity test, Sargan over-identification | instruments constant within bonds, a column used as both control and instrument, zero first-stage power |
+| Process-parallel pricing (`price --workers N`), byte-identical to serial | (none: below 2,000 rows it stays serial) |
 
 Numeric domain bounds that keep float64 finite and nonzero (notional, coupon >= 1e-8, redemption >= 1%, curve horizon <= 101 years, total shift <= 1.05) are enforced in `src/bondforge/models.py` and `src/bondforge/market/curve.py` and covered by unit tests.
 
@@ -102,7 +105,9 @@ make test-frontend # frontend unit tests (Vitest) + TypeScript/Vite build
 make oracle       # QuantLib parity; fails if QuantLib is missing
 make check        # ruff + mypy + full pytest + API tests + frontend test/build
 make benchmark    # W1-W3, each in an isolated process (about 1 minute)
-make montecarlo   # 500-seed elasticity calibration (a few seconds)
+make montecarlo   # 500-seed elasticity calibration, OLS and 2SLS (about 10 s)
+make analyze      # YTM, Z-spread and key-rate risk for the sample portfolio and sample_data/quotes.csv
+make bench-parallel # 1/2/4-worker end-to-end pricing, checked identical to serial (several minutes)
 ```
 
 ## Web Workbench (`api/` + `frontend/`)
@@ -129,8 +134,19 @@ python -m bondforge price --bonds sample_data/bonds.json --calendars sample_data
 python -m bondforge explain --bond-id CORP-LONGSTUB  <same three inputs>
 python -m bondforge verify  <same three inputs>
 python -m bondforge elasticity --input sample_data/demand.csv --controls market_rate,liquidity_score \
-    [--bonds ... --calendars ... --market ...]     # optional: adds the rate bridge
+    [--instruments cost_shifter] [--bonds ... --calendars ... --market ...]     # optional: 2SLS; rate bridge
+python -m bondforge analyze <same three inputs> [--quotes sample_data/quotes.csv] [--output results/analytics.json] \
+    [--csv results/analytics.csv] [--key-rates-csv results/key_rates.csv] [--strict]
+python -m bondforge price <same three inputs> --engine batch --workers 4   # large books; output identical to --workers 1
 ```
+
+### Relative value and key-rate risk (`analyze`)
+
+Given clean quotes (`bond_id,clean_price_per_100`), each bond gets: model vs market clean price, **Z-spread** (the continuously compounded spread over its own curve that reprices the quote, the same term `--shift-bp` applies, so feeding it back reprices the quote to 1e-12), YTM and modified duration at the quote, curve duration/convexity/DV01 and **key-rate durations** at each curve node. Risk is measured at the Z-spread when quoted. Key-rate durations are analytic in the curve's own log-linear interpolation weights, so `sum(KRD) == curve duration` holds exactly (tested on every sample bond, and each KRD is checked against a finite difference on a bumped curve). The report adds a portfolio KR-DV01 ladder per `(curve, node)`. `sample_data/quotes.csv` is synthetic: the model price plus a known spread per bond, so the solver can be checked end to end. Also available as `POST /api/analyze`.
+
+### Causal elasticity with instruments (2SLS)
+
+OLS is biased when an unobserved demand shock also moves price. The Monte Carlo below shows this: coverage falls to 0.70. With `--instruments col` (a cost or supply shifter that moves price but not demand), the report adds an `iv_2sls` block with the 2SLS estimate, HC1 errors, a robust first-stage F (weak below 10), a Durbin-Wu-Hausman endogeneity test, Sargan (if over-identified) and OLS for comparison. `sample_data/demand_endogenous.csv` is a confounded synthetic panel with an instrument column. Calibration over 500 seeds is in [`results/montecarlo_iv.md`](results/montecarlo_iv.md): in the endogenous design at n=1000, 2SLS has bias +0.009 and coverage 0.958, against +0.339 and 0.698 for OLS.
 
 `--engine batch` runs the packed kernel and returns the same row-by-row output in input order; with `--audit-cashflows` the per-flow table is produced by the scalar path (the batch kernel does not emit one) and labelled `cashflows_source`.
 
@@ -186,8 +202,9 @@ flowchart LR
 | `market/curve.py` | curve compilation, log-linear interpolation, explicit domain checks |
 | `pricing/reference.py` | Decimal reference, explicit context (never the ambient one) |
 | `pricing/scalar.py`, `batch.py` | float64 baseline; packed ragged-array kernel (`offsets`, `np.add.reduceat`, unique-date dedup, bond-aligned chunks, scenario matrix) |
-| `analytics/` | YTM (log-space Brent), yield risk, curve risk, demand bridge |
-| `demand/` | elasticity (QR, HC3), seeded synthetic data, Monte Carlo |
+| `analytics/` | YTM (log-space Brent), yield risk, curve risk, Z-spread (`spread.py`), key-rate durations (`key_rate.py`), demand bridge |
+| `demand/` | elasticity (QR, HC3), 2SLS (`iv.py`), seeded synthetic data with an instrument column, Monte Carlo (OLS and IV) |
+| `parallel.py`, `analyze.py` | deterministic process-parallel pricing; relative-value and key-rate report |
 | `verify.py`, `explain.py`, `bench.py`, `demo.py`, `cli.py` | runtime checks, hand-trace, benchmarks, orchestration |
 
 Three lifetimes are explicit: **contract** (market-independent), **settlement** (eligibility and accrued) and **market** (curves). There is no cache. The caller rebuilds whichever object changed, and the engine refuses incompatible reuse (for example a portfolio resolved for one valuation date priced against a market valued on another) with a `SettlementError`.
@@ -195,6 +212,7 @@ Three lifetimes are explicit: **contract** (market-independent), **settlement** 
 ## Verification
 
 * At `f3e78c8`, the local suite passed **395 engine tests**, including golden fixtures, deterministic Hypothesis properties, CLI integration, and the QuantLib oracle. The API and frontend suites passed 9 and 10 tests respectively. `make coverage` requires at least 90% coverage with branch tracking.
+* Enhancement pass: **455 engine tests** (QuantLib oracle included, `ORACLE_REQUIRED=1`) and 10 API tests pass on macOS arm64 (Python 3.12, hashed lockfile); the contributor reported the same counts on Linux x86-64. `ruff` and `mypy` are clean. The 2SLS and OLS Monte Carlo evidence reproduces byte-identically here (`make montecarlo`). CI runs lint and type checks inside the image as well.
 * The native AMD64 container job at `f3e78c8` passed 393 engine tests and 8 API tests. Three tests were skipped because the image omits Makefile, workflow, and saved evidence files. [Validation on `main`](https://github.com/Alphanj6770/bond-pricing-engine/actions/runs/48907124058)
 * **QuantLib oracle** (`make oracle`, writes `results/oracle_matrix.csv`): bonds are rebuilt from the raw term sheet. 288 of the 288 comparable checks match across 32 fixtures, plus one documented convention difference: unadjusted schedule dates, payment dates, coupon amounts, settlement dates, accrued, clean/dirty (<= 1e-8 per 100) and YTM (<= 1e-9). That difference, `G3b`, is classified `UNSUPPORTED_BY_COMPARISON` (not a failed test): for a first coupon clamped to a short month QuantLib projects the stub's ICMA reference period back from that clamped date, while this engine uses the maturity-anchored grid (`23/186` vs `11/93`). The test asserts QuantLib's actual behaviour so the difference cannot go stale.
 * **Tolerance policy** (fixed before the held-out checks): float64 vs Decimal `|diff| <= 1e-9 + 1e-10*|ref|` per 100; day counts and schedules by exact equality. Measured errors are far inside this, see below.
@@ -216,6 +234,15 @@ Cold timings start from generated typed bond specs and exclude input generation 
 * Honest caveats: the "scalar" baseline is a straightforward Python loop over the same compiled arrays (no date dedup), so the speedup is mostly the cost of interpreting Python; unique-date dedup is *slower* at 1k bonds (0.96x) and 2.6x faster at 100k; pricing 9 shocks in one matrix pass is 2.04x faster at 1k and **0.98x at 100k** (memory-bound).
 * Where the cold time goes at 100k: contract compilation 26.5 s, settlement resolution 7.8 s, packing 3.6 s, pricing 0.02 s. The exact-rational Python contract layer is the 10x bottleneck, and it is also why peak memory is about 3.1 GiB.
 * Decimal reference throughput at 100k is about 1,100 bonds/s.
+
+**Parallel pricing** (`make bench-parallel`, [report](results/parallel_scaling.md), contributor's Linux x86-64, 4 logical CPUs, batch engine; each result is checked byte-identical to serial before it is timed):
+
+| bonds | 1 worker | 2 workers | 4 workers |
+|---:|---:|---:|---:|
+| 10,000 | 8.15 s | 5.48 s (1.49x) | 2.40 s (3.40x) |
+| 50,000 | 47.74 s | 25.67 s (1.86x) | 13.66 s (3.49x) |
+
+Re-measured on macOS arm64 (10 logical CPUs), 10,000 bonds, one run, outputs byte-identical: 9.74 s, 5.79 s (1.68x), 3.06 s (3.19x) for 1, 2 and 4 workers.
 
 **Elasticity estimator** (`make montecarlo`, 500 held-out seeds per cell, 0 failed fits, true beta -1.5, bond fixed effects and two controls):
 
@@ -240,9 +267,9 @@ When price variation is exogenous the intervals are calibrated (slightly conserv
 * YTM is the explicitly named `ACT365F_PERIODIC` convention, not the street ICMA yield; the two differ for irregular periods. The solver supports yields in `[-m(1 - 1e-12), 1e4]` (inclusive); a target outside that raises `YieldOutOfDomainError`.
 * A bond is priced only on the curve it names; passing another curve is an error unless `allow_curve_substitution=True` is given explicitly.
 * Input limits (engineering limits, not financial standards): numeric tokens <= 512 characters, <= 128 significant digits, |exponent| <= 256; files <= 64 MB; duplicate JSON keys, NaN/Infinity and unknown fields are rejected. JSON numbers are read as exact decimal lexemes (decimal strings are still preferred).
-* HC3 intervals are validated only for independent errors. Cluster-robust and instrumental-variable estimation are not implemented.
-* Single process. Process-level parallelism by `(curve, settlement)` group is the intended scaling step but is not built (see `SUBMISSION.md`).
-* Tested on macOS arm64 (local venv) and linux/arm64 (container). Not tested on amd64.
+* HC3/HC1 intervals are validated only for independent errors. Cluster-robust errors are not implemented (with 4 bonds there would be too few clusters for them to be reliable anyway). 2SLS needs an instrument you can defend: exclusion cannot be tested.
+* `price --workers N` runs contiguous slices in worker processes (end to end: compile, resolve, price). Other commands are single-process. Contract compilation in exact rationals remains the dominant cost.
+* Tested on macOS arm64 (local venv) and linux/arm64 (container); the hosted `cold-run` job validated linux/amd64 for the earlier revision. The parallel and 2SLS additions have not had their own hosted run yet.
 
 ## Repository
 

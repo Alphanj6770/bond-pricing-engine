@@ -1,0 +1,87 @@
+{
+  "environment": {
+    "python": "3.12.3",
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu_count": 4,
+    "seed": 20261210,
+    "repeats": 2,
+    "engine": "batch",
+    "start_method": "spawn"
+  },
+  "runs": [
+    {
+      "n": 10000,
+      "workers": 1,
+      "median_s": 8.149440013999993,
+      "speedup": 1.0,
+      "identical_to_serial": true,
+      "priced": 9972,
+      "samples": [
+        7.965399183000045,
+        8.33348084499994
+      ]
+    },
+    {
+      "n": 10000,
+      "workers": 2,
+      "median_s": 5.476352197499978,
+      "speedup": 1.4881146646704557,
+      "identical_to_serial": true,
+      "priced": 9972,
+      "samples": [
+        6.029824074999965,
+        4.92288031999999
+      ]
+    },
+    {
+      "n": 10000,
+      "workers": 4,
+      "median_s": 2.3970470985000247,
+      "speedup": 3.3997830159864537,
+      "identical_to_serial": true,
+      "priced": 9972,
+      "samples": [
+        2.3948519140000144,
+        2.399242283000035
+      ]
+    },
+    {
+      "n": 50000,
+      "workers": 1,
+      "median_s": 47.73652913650005,
+      "speedup": 1.0,
+      "identical_to_serial": true,
+      "priced": 49852,
+      "samples": [
+        42.88504960700004,
+        52.588008666000064
+      ]
+    },
+    {
+      "n": 50000,
+      "workers": 2,
+      "median_s": 25.668549671500045,
+      "speedup": 1.8597283347684512,
+      "identical_to_serial": true,
+      "priced": 49852,
+      "samples": [
+        26.340765462000036,
+        24.996333881000055
+      ]
+    },
+    {
+      "n": 50000,
+      "workers": 4,
+      "median_s": 13.66082473399996,
+      "speedup": 3.494410481505574,
+      "identical_to_serial": true,
+      "priced": 49852,
+      "samples": [
+        13.039843572999985,
+        14.281805894999934
+      ]
+    }
+  ]
+}

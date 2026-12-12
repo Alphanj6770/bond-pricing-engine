@@ -13,6 +13,7 @@ import uuid
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from fractions import Fraction
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -313,9 +314,7 @@ def _scenario_shifts(raw: Any, bond_count: int) -> list[int]:
     if not isinstance(raw, list) or not raw:
         raise ValidationError("shifts_bp must be a non-empty list of integers", field="shifts_bp")
     if len(raw) * max(1, bond_count) > MAX_SCENARIO_ROWS:
-        raise ValidationError(
-            f"scenario request exceeds {MAX_SCENARIO_ROWS:,} bond-shift pairs", field="shifts_bp"
-        )
+        raise ValidationError(f"scenario request exceeds {MAX_SCENARIO_ROWS:,} bond-shift pairs", field="shifts_bp")
     return [_validate_shift_bp(x, "shifts_bp") for x in raw]
 
 
@@ -812,6 +811,28 @@ class BondforgeHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            if path == "/api/analyze":
+                # Relative value + key-rate risk. `quotes` is an optional {bond_id: clean_price_per_100} object.
+                from bondforge.analyze import analyze_rows
+
+                sess = _get_session(body.get("session"))
+                quotes_raw = body.get("quotes") or {}
+                if not isinstance(quotes_raw, dict) or len(quotes_raw) > MAX_SESSION_BONDS:
+                    raise ValidationError("quotes must be an object of bond_id -> clean price per 100", field="quotes")
+                quotes: dict[str, float] = {}
+                for bid, px in quotes_raw.items():
+                    # the strict JSON reader yields exact Decimals for numbers; strings and booleans are refused
+                    if (
+                        isinstance(px, bool)
+                        or not isinstance(px, int | float | Decimal)
+                        or not (math.isfinite(px) and px > 0)
+                    ):
+                        raise ValidationError(f"quote for {bid!r} must be a positive finite number", field="quotes")
+                    quotes[str(bid)] = float(px)
+                eff_rows = _effective_resolved(sess, body.get("settlement_date"))
+                self._send_json(HTTPStatus.OK, analyze_rows(eff_rows, sess.market, quotes))
+                return
+
             if path == "/api/verify":
                 sess = _get_session(body.get("session"))
                 eff_rows = _effective_resolved(sess, body.get("settlement_date"))
@@ -831,6 +852,9 @@ class BondforgeHandler(BaseHTTPRequestHandler):
                 controls_raw = body.get("controls", ["market_rate", "liquidity_score"])
                 if not isinstance(controls_raw, list) or not all(isinstance(c, str) for c in controls_raw):
                     raise ValidationError("controls must be a list of column names", field="controls")
+                instruments_raw = body.get("instruments", [])
+                if not isinstance(instruments_raw, list) or not all(isinstance(c, str) for c in instruments_raw):
+                    raise ValidationError("instruments must be a list of column names", field="instruments")
                 shift_bp = _validate_shift_bp(body.get("shift_bp", 0), "shift_bp")
                 eff_rows = _effective_resolved(sess, body.get("settlement_date"))
                 eff_market = _shifted_market(sess.market, shift_bp)
@@ -838,7 +862,9 @@ class BondforgeHandler(BaseHTTPRequestHandler):
                     tmp.write(sess.demand_csv)
                     tmp_path = tmp.name
                 try:
-                    report = elasticity_report(tmp_path, tuple(controls_raw), eff_rows, eff_market)
+                    report = elasticity_report(
+                        tmp_path, tuple(controls_raw), eff_rows, eff_market, tuple(instruments_raw)
+                    )
                 finally:
                     try:
                         os.unlink(tmp_path)

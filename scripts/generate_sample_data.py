@@ -120,6 +120,10 @@ def main() -> None:
     refs = {b: priced[b]["clean_price_per_100"] for b in ("CORP-2029-001", "CORP-ANN-ISDA", "CORP-SEMI-365", "CORP-LONGSTUB")}
     data = synth.generate(20261210, refs, 100, beta=-1.5, sigma_p=0.03, sigma_q=0.2)
     synth.write_csv(OUT / "demand.csv", data, source="synthetic_exogenous_beta_-1.5")
+    # confounded design for the 2SLS showcase: an unobserved demand shock also moves price; cost_shifter is the
+    # exogenous price driver and is written as an instrument column (OLS is biased here, 2SLS is not)
+    endo = synth.generate(20261211, refs, 250, beta=-1.5, dgp="endogenous", sigma_p=0.03, sigma_q=0.2)
+    synth.write_csv(OUT / "demand_endogenous.csv", endo, source="synthetic_endogenous_beta_-1.5", with_instrument=True)
     print(f"wrote {OUT} ({len(VALID)} valid + {len(INVALID)} invalid bonds; demand refs {refs})")
 
 

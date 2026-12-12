@@ -186,3 +186,23 @@ Every entry below is a defect that actually occurred and was reproduced; none ar
 The browser smoke test uploaded a three-row portfolio with a rejected instrument, then used Batch with 14 December 2026 settlement and a +50 bp shock. `CORP-LONGSTUB` clean price was 99.02879086061569 per 100, explain agreed within 1e-10 per 100, and the scalar risk dirty amount agreed within 1e-7. Verify showed 0 bp and reported INCOMPLETE for the all-invalid preset. A typed evidence error stayed visible and the cold offline browser showed labelled bundled evidence.
 
 The source review makes S1/F1/F2/Q1/O1/O2 optional. The measured cold path and remediation are documented. New amortization, back stubs, and street-yield modes require contract and parity work beyond the auction fixture. The synthetic demand design supports HC3 and does not supply a dependent market demand panel. The existing QuantLib matrix supplies the independent reference. The workbench changes address evidence and failure display without expanding the UI scope.
+
+## Enhancement pass (parallel pricing, Z-spread, key-rate durations, 2SLS)
+
+Assistant: Claude (Claude Code, model Claude Opus 5.5). Each item below was caught by a measurement or a test before it was committed.
+
+### E7. Stage-wise multiprocessing made the pipeline slower, not faster
+- Reproduced: the first design parallelised `compile_rows` and `resolve_rows` separately with a process pool. On 10,000 bonds the serial compile + resolve took 7.8 s and the 4-worker version took 27.0 s. Profiling showed why: pickling 10k compiled contracts took 4.7 s and unpickling 6.2 s (60 MB), because every exact `Fraction` round-trips through its string form. The parallel result also compared unequal to the serial one, because `RowFailure` holds exceptions, which compare by identity.
+- Fix: `bondforge.parallel` splits the work end to end. Each worker receives raw typed specs for a contiguous slice, then compiles, resolves and prices locally, and returns only JSON-ready rows. Equality is asserted on the serialised output, not on exception objects.
+- Evidence: `results/parallel_scaling.md` (50k bonds, 47.7 s → 13.7 s on 4 CPUs; re-measured on macOS arm64 at 10k bonds: 9.74 s → 3.06 s with 4 workers) with a byte-identity check before every timing; `tests/unit/test_parallel.py` places rejected rows in different slices.
+
+### E8. API quotes were refused because the strict JSON reader returns `Decimal`
+- Reproduced: `/api/analyze` with `{"quotes": {"ZC-2029": 81.5}}` returned 422, because the type check accepted only `int | float` and the API's strict decoder parses numbers as exact `Decimal`s.
+- Fix: accept `Decimal`, and still refuse strings, booleans, and non-positive or non-finite values. Regression: `api/test_endpoints.py::test_06_*`.
+
+### E9. The IV evidence text claimed something the numbers did not show
+- Reproduced: the first `montecarlo_iv.md` text said the endogeneity test "should reject almost always" in the endogenous design. With a realistic, noisy instrument it rejected in 7% of fits at n=200 and 30% at n=1000, because only about 1% of the price variance is confounded. An earlier version used the generator's exact price driver as the instrument, which made the exogenous-design test degenerate (the first-stage residual was identically 0, so it never rejected).
+- Fix: the instrument is now a noisy proxy drawn from a separate RNG stream, so no existing column changes. The text states the test's size (about 5%) and its limited power, and says that failing to reject is not evidence of exogeneity.
+
+### E10. Refactor safety check
+- `exog_design()` was extracted from the OLS fit so that OLS and 2SLS share one design. The 500-seed OLS Monte Carlo output is byte-identical before and after on the same machine. The committed `results/montecarlo.json` still differs from a fresh run on x86-64 in the 15th significant digit (BLAS/platform). It was kept as committed and not regenerated.

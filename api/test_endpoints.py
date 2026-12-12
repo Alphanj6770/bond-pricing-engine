@@ -160,11 +160,15 @@ class EndpointTests(unittest.TestCase):
                     "calendars": (SAMPLE / "calendars.json").read_bytes(),
                     "market": (SAMPLE / "market.json").read_bytes(),
                 }
-                raw = b"".join(
-                    f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
-                    + value + b"\r\n"
-                    for name, value in fields.items()
-                ) + f"--{boundary}--\r\n".encode()
+                raw = (
+                    b"".join(
+                        f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
+                        + value
+                        + b"\r\n"
+                        for name, value in fields.items()
+                    )
+                    + f"--{boundary}--\r\n".encode()
+                )
                 status, error = self._req(
                     "POST",
                     "/api/load",
@@ -188,9 +192,7 @@ class EndpointTests(unittest.TestCase):
         assert isinstance(session, dict)
         for path in ("/api/price", "/api/risk"):
             with self.subTest(path=path), patch("api.server.MAX_SCENARIO_ROWS", 25):
-                status, error = self._req(
-                    "POST", path, {"session": session["session_id"], "shifts_bp": [0, 1]}
-                )
+                status, error = self._req("POST", path, {"session": session["session_id"], "shifts_bp": [0, 1]})
                 self.assertEqual(status, 422)
                 assert isinstance(error, dict)
                 self.assertEqual(error["field"], "shifts_bp")
@@ -372,6 +374,33 @@ class EndpointTests(unittest.TestCase):
         assert isinstance(empty_vf, dict)
         self.assertEqual(empty_vf["outcome"], "INCOMPLETE")
         self.assertEqual(empty_vf["pass"], 0)
+
+    def test_06_analyze_quotes_and_iv_elasticity_fields(self) -> None:
+        _, load_res = self._req("POST", "/api/load", {"sample": True})
+        assert isinstance(load_res, dict)
+        sid = load_res["session_id"]
+        st, rep = self._req("POST", "/api/analyze", {"session": sid})
+        self.assertEqual(st, 200)
+        assert isinstance(rep, dict)
+        self.assertEqual((rep["n_rows"], rep["n_ok"], rep["n_quoted"]), (25, 21, 0))
+        ok = [r for r in rep["rows"] if r["status"] == "OK"]
+        for r in ok:
+            self.assertAlmostEqual(r["krd_sum"], r["curve_duration"], places=10)
+        model = next(r for r in ok if r["bond_id"] == "ZC-2029")["model_clean_per_100"]
+        st, q = self._req("POST", "/api/analyze", {"session": sid, "quotes": {"ZC-2029": model - 1, "NOPE": 99}})
+        self.assertEqual(st, 200)
+        assert isinstance(q, dict)
+        zc = next(r for r in q["rows"] if r["bond_id"] == "ZC-2029")
+        self.assertGreater(zc["z_spread_bp"], 0)
+        self.assertEqual(q["unmatched_quotes"], ["NOPE"])
+        for bad in ({"ZC-2029": -1}, {"ZC-2029": "99"}, ["ZC-2029"], {"ZC-2029": True}):
+            st, err = self._req("POST", "/api/analyze", {"session": sid, "quotes": bad})
+            self.assertEqual(st, 422, bad)
+        # the sample demand file has no instrument column: a typed 422, not a crash
+        st, err = self._req("POST", "/api/elasticity", {"session": sid, "instruments": ["cost_shifter"]})
+        self.assertEqual(st, 422)
+        st, err = self._req("POST", "/api/elasticity", {"session": sid, "instruments": "cost_shifter"})
+        self.assertEqual(st, 422)
 
 
 if __name__ == "__main__":

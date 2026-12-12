@@ -48,13 +48,24 @@ class CompiledCurve:
         return self.days(d) / 365
 
     def log_df(self, d: date) -> float:
+        j, w = self.interp_weights(d)
+        if w == 0.0:
+            return self.node_logdf[j]
+        return (1 - w) * self.node_logdf[j] + w * self.node_logdf[j + 1]
+
+    def interp_weights(self, d: date) -> tuple[int, float]:
+        """(j, w) with log DF(d) = (1 - w) * node_logdf[j] + w * node_logdf[j + 1]; w == 0.0 on a node and at the end.
+        Exposed so that node sensitivities (key-rate durations) use exactly the pricing interpolation."""
         n = self.days(d)
         days = self.node_days
         j = bisect.bisect_right(days, n) - 1
         if j == len(days) - 1:
-            return self.node_logdf[j]
-        w = (n - days[j]) / (days[j + 1] - days[j])
-        return (1 - w) * self.node_logdf[j] + w * self.node_logdf[j + 1]
+            return j, 0.0
+        return j, (n - days[j]) / (days[j + 1] - days[j])
+
+    def node_time(self, k: int) -> float:
+        """ACT/365F years from the valuation date to node k (node 0 is the valuation-date anchor)."""
+        return self.node_days[k] / 365
 
 
 def compile_curve(spec: CurveSpec, valuation_date: date) -> CompiledCurve:

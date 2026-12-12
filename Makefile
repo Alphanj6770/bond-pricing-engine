@@ -9,9 +9,9 @@ ENGINE ?= batch
 RUN_LABEL ?= manual
 DOCKER_RUN = docker run --rm --network none --label bondforge.run=$(RUN_LABEL) --user "$$(id -u):$$(id -g)"
 # Demo-generated files in results/ (benchmark.*, montecarlo.*, oracle_matrix.csv are committed evidence, never listed here).
-GENERATED = prices.json prices.csv cashflows.csv risk.csv scenarios.csv verify.json elasticity.json benchmark_mini.json report.md DEMO_FAILED.txt
+GENERATED = prices.json prices.csv cashflows.csv risk.csv scenarios.csv verify.json elasticity.json benchmark_mini.json report.md DEMO_FAILED.txt analytics.json analytics.csv key_rates.csv
 
-.PHONY: build run evaluate run-local test test-api test-frontend oracle benchmark montecarlo check clean venv serve web coverage
+.PHONY: build run evaluate run-local test test-api test-frontend oracle benchmark bench-parallel montecarlo check clean venv serve web coverage analyze
 
 build:
 	docker build -t $(IMAGE) .
@@ -68,8 +68,18 @@ oracle:
 benchmark:
 	$(PY) -m bondforge benchmark
 
+# End-to-end parallel scaling (1/2/4 workers), each result checked identical to serial. Several minutes.
+bench-parallel:
+	$(PY) benchmarks/parallel_scaling.py
+
 montecarlo:
 	$(PY) -m bondforge montecarlo
+
+# Relative value and key-rate risk on the sample portfolio and its synthetic quotes.
+analyze:
+	$(PY) -m bondforge analyze --bonds sample_data/bonds.json --calendars sample_data/calendars.json \
+	  --market sample_data/market.json --quotes sample_data/quotes.csv --output results/analytics.json \
+	  --csv results/analytics.csv --key-rates-csv results/key_rates.csv
 
 serve:
 	$(PY) -m api
