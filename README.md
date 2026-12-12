@@ -4,7 +4,7 @@ A deterministic fixed-income pricing engine (Yubi Engineering Campus Challenge, 
 
 It turns bond term sheets and a market snapshot into dated cash flows, accrued interest, clean/dirty prices and rate risk, and ships a separate, statistically honest estimator of the **price elasticity of demand**. Three numerical paths are cross-checked against each other and against QuantLib: a 50-digit Decimal reference, a plain-Python float64 baseline, and a packed NumPy batch kernel.
 
-**All input data in this repository are synthetic.** Nothing here is observed Yubi or market data.
+The demo, throughput benchmarks, and demand study use synthetic data. A separate regression checks three Government of India Treasury bills against an RBI auction.
 
 ## What it does, and what it deliberately does not
 
@@ -23,15 +23,73 @@ It turns bond term sheets and a market snapshot into dated cash flows, accrued i
 
 Numeric domain bounds that keep float64 finite and nonzero (notional, coupon >= 1e-8, redemption >= 1%, curve horizon <= 101 years, total shift <= 1.05) are enforced in `src/bondforge/models.py` and `src/bondforge/market/curve.py` and covered by unit tests.
 
+### RBI Treasury-bill fixture
+
+The 17 September 2025 auction supplies three cut-off yields and prices per INR 100. The issue and settlement date is 18 September 2025. The fixture converts each simple ACT/365 yield to a discount factor using `1 / (1 + yield × days / 365)` and reprices the 91-, 182-, and 364-day bills with all three engines. It checks agreement to four price decimals. The curve is derived from the same auction's yields, so this tests quote conversion and zero-coupon pricing. [RBI auction results](https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=61226) · [RBI 91-day issue table](https://www.rbi.org.in/Scripts/PublicationsView.aspx?id=24043) · [182-day table](https://www.rbi.org.in/Scripts/PublicationsView.aspx?id=24044) · [364-day table](https://www.rbi.org.in/Scripts/PublicationsView.aspx?id=24045)
+
+Each bill has one INR 100 redemption on maturity, no coupon, and zero accrued interest. All three selected bills passed. The batch and QuantLib 1.44 values agree within INR 1e-12 per 100. The independent calculation used QuantLib’s simple-compounded ACT/365F `InterestRate.discountFactor`. Government coupon bonds and corporate bonds were excluded from this fixture because their exact payment, holiday, and accrual conventions were outside the verified source set.
+
+| Bill | Maturity | BondForge and QuantLib per 100 | RBI cut-off per 100 | Model minus cut-off |
+|---|---|---:|---:|---:|
+| 91-day | 2025-12-18 | 98.647897858161 | 98.6479 | −0.00000214 |
+| 182-day | 2026-03-19 | 97.281400630421 | 97.2814 | +0.00000063 |
+| 364-day | 2026-09-17 | 94.679520406778 | 94.6795 | +0.00002041 |
+
+```bash
+.venv/bin/python -m pytest -q tests/integration/test_rbi_tbill_auction.py
+```
+
 ## Quickstart
 
 ```bash
-make run          # builds the pinned image from the hashed lockfile, then runs the end-to-end demo
+make run          # builds the pinned image from the hashed lockfile, then runs the end-to-end demo OFFLINE
 ```
 
-Measured on the author's machine (Apple M4, Colima/Docker VM, linux/arm64) **34.7 s** from a clean copy with an empty Docker build cache (about 29 s build + 5.3 s demo; an earlier run took 38.7 s), and all 197 engine tests pass inside the container. Build time depends on your network, because dependencies are downloaded. The measured cold run used linux/arm64. The Docker build and test workflow also passed in [GitHub Actions](https://github.com/Alphanj6770/bond-pricing-engine/actions/runs/48639663322).
+`make run` = `docker build`, then `docker run --network none` with a fresh writable mount. Each invocation creates a **new** directory `runs/demo-<UTC time>.<random>/` (gitignored; the exact absolute host path is printed on the last line, and paths containing spaces work). A failed run exits nonzero, keeps its own directory with a `DEMO_FAILED.txt` that lists the problems, writes no `report.md`, and cannot be mistaken for an earlier success. The demo exits 0 only if the final 25 pricing rows reconcile one-for-one with the inputs and the trusted `sample_data/expected_invalid.json` (21 priced; 4 rejected with the expected error types), the verifier outcome is `PASS`, and every stage ran. Artifacts per run: `prices.json/.csv`, `cashflows.csv`, `risk.csv`, `scenarios.csv`, `verify.json`, `elasticity.json`, `explain_CORP-LONGSTUB.txt`, `benchmark_mini.json`, `report.md`. To check them: `python3 scripts/check_run_artifacts.py demo runs/demo-...`.
 
-No network access is needed at run time, and there are no secrets or API keys.
+Tested on Apple M4, Colima (linux/arm64), Docker server 29.5.2, from a clean copy whose path contains spaces:
+
+| What | Result |
+|---|---|
+| `timeout 180s make run`, empty build cache (build + offline demo) | **82.5 s**, exit 0, artifacts check OK (an earlier no-cache run of the previous revision: 49 s; build time varies with the network, and one attempt failed with a PyPI read timeout, which is not a code failure) |
+| Same image, default command, `docker run --network none bondforge:latest` | 10.1 s demo, `unexpected failures: 0` |
+| Warm kernel / sample process / cold build+run | separate numbers: see `results/benchmark.md` (warm), the demo log (process, about 10 s here) and the first row (cold build+run) |
+| Damaged sample (a bond pointing at a missing curve) | `make run` exits 2 (docker exit 1), new directory with `DEMO_FAILED.txt`, earlier run directory untouched |
+| In-image tests | 379 passed, 1 skipped (`make`/Makefile are not in the image); API tests 8 passed, 1 skipped (committed `results/` evidence is not in the image) |
+
+Not verified: native linux/amd64 and the revised hosted `cold-run` job (neither has run; the previous review reported that an emulated amd64 demo exceeded 180 s, which is not a native measurement). The `cold-run` job records commit, worktree state, architecture, CPU, RAM, lockfile hash, cache condition, image id, elapsed times and exit status as an artifact.
+
+**Failure semantics of the demo.** Three outcomes, so a failure is never mistaken for success:
+
+* *Input cannot be loaded* (missing or malformed `bonds.json`, `calendars.json`, `market.json` or `expected_invalid.json`): a typed `error [...]` on stderr and exit **2**, before any stage runs.
+* *A stage fails or the results do not reconcile* (a priced/rejected row that differs from `expected_invalid.json` by id, error type **or count**, no priced bond, verifier outcome not `PASS`, a risk or explain failure, an unreadable or damaged `demand.csv`): the demo keeps the valid partial evidence, prints `FAILED:` with each problem, writes **`DEMO_FAILED.txt`** (the collected stage failures), writes no `report.md`, and exits **1**.
+* *Everything reconciles*: exit **0**, a single `done in ...; unexpected failures: 0` line, and `report.md`.
+
+`scripts/check_run_artifacts.py demo RUN_DIR --log LOG` is the strict check CI uses: all ten files present and non-empty, no `DEMO_FAILED.txt`, 25 rows with 21 priced and the four expected rejection types, exactly one completion line ending in `unexpected failures: 0`, and a `verify.json` envelope with outcome `PASS`, non-empty checks whose counts match the envelope, every mandatory check (taken from `bondforge.verify.MANDATORY`, so run it where `bondforge` is installed, as CI does inside the image) passing, and the expected-rejection check passing.
+
+### Price your own inputs (mounted, read-only)
+
+The same image prices any `bonds.json` / `calendars.json` / `market.json` (schema version 1) with the existing `price` command. Only a fresh output directory is writable:
+
+```bash
+make evaluate IN=tests/fixtures/unseen_zero      # needs the image: run `make build` (or `make run`) first
+```
+
+which is, with the host paths resolved by the shell:
+
+```bash
+out=$(scripts/new_run_dir.sh runs evaluate)       # fresh directory, absolute path
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$(cd tests/fixtures/unseen_zero && pwd -P),target=/input,readonly" \
+  --mount "type=bind,source=$out,target=/out" \
+  bondforge:latest python -m bondforge price \
+  --bonds /input/bonds.json --calendars /input/calendars.json --market /input/market.json \
+  --engine batch --strict --output /out/prices.json --csv /out/prices.csv
+```
+
+`tests/fixtures/unseen_zero` is a one-year INR 1,000 zero-coupon with a discount factor of 0.95. Observed (tested on the image above): 1 priced, settlement 2027-01-01, clean = dirty = 950, accrued 0, clean price per 100 = 95, exit 0; `python3 scripts/check_run_artifacts.py custom runs/evaluate-...` re-checks it. Exit codes: `0` every row priced; `1` any row not priced, or an empty portfolio (`--strict`); `2` unreadable or malformed input. Use `--shift-bp`/`--settlement-date` as usual. Other commands take the same three inputs as separate invocations: `verify` (`--strict`, `--expect-rejected`), `explain --bond-id ID`, and `elasticity --input demand.csv [--bonds --calendars --market]`; the three bridge flags are all-or-none (a partial set exits 2 before anything is fitted or written). No sidecar file, sample bond id or demand data is needed to price your own portfolio.
+
+The demo's artifacts live under `runs/`, not `results/`. `results/` holds committed evidence (`benchmark.*`, `montecarlo.*`, `oracle_matrix.csv`), which `make clean` never deletes (it removes `runs/` and the demo files listed in the Makefile's `GENERATED`). The workbench and `npm run sync-mocks` read the demo files from `results/`: produce them with `make run-local` (or `python -m bondforge demo`, whose default output directory is `results`), then run `npm run sync-mocks`.
 
 Without Docker (Python 3.12 and [uv](https://docs.astral.sh/uv/)):
 
@@ -39,7 +97,7 @@ Without Docker (Python 3.12 and [uv](https://docs.astral.sh/uv/)):
 make venv         # creates .venv from requirements.lock (hash-checked)
 make run-local    # the same demo, about 5 s
 make test         # unit, golden, property and integration tests (oracle excluded)
-make test-api     # HTTP API wrapper endpoint tests (6 tests)
+make test-api     # HTTP API wrapper endpoint tests
 make test-frontend # frontend unit tests (Vitest) + TypeScript/Vite build
 make oracle       # QuantLib parity; fails if QuantLib is missing
 make check        # ruff + mypy + full pytest + API tests + frontend test/build
@@ -56,11 +114,11 @@ A thin pure-stdlib HTTP wrapper (`api/`) and a React 18 + TypeScript workbench (
 make serve
 
 # Terminal 2: install pinned frontend deps with npm ci and start Vite on http://localhost:5173
-cd frontend && npm ci
+(cd frontend && npm ci)
 make web
 ```
 
-The API wrapper enforces a 64 MB upload cap, keeps up to 8 compiled sessions in memory (returning `404 SessionNotFoundError` when unknown or expired), and routes `price`, `explain`, `risk`, `verify`, and `elasticity` through a shared `(settlement_date, shift_bp)` context.
+The API wrapper enforces a 64 MB upload cap, a 100,000-bond session limit, and a 1,000,000 bond-scenario response limit. It keeps up to 8 compiled sessions in memory (returning `404 SessionNotFoundError` when unknown or expired), and passes settlement and shift to pricing, explain, risk, and elasticity. Verification uses the session and settlement override on the base curve (0 bp). The workbench shows the context and verification outcome. Uploads preserve the original file bytes, and bundled evidence is labelled when used offline.
 
 ## Using the CLI
 
@@ -76,7 +134,7 @@ python -m bondforge elasticity --input sample_data/demand.csv --controls market_
 
 `--engine batch` runs the packed kernel and returns the same row-by-row output in input order; with `--audit-cashflows` the per-flow table is produced by the scalar path (the batch kernel does not emit one) and labelled `cashflows_source`.
 
-Exit codes: `0` success; `1` partial failure under `--strict` or any failed `verify` check; `2` structural error (unreadable file, bad snapshot, settlement before valuation). Invalid bond rows never abort a batch: each is returned in input order with `status`, `error_type` and `message`.
+Exit codes: `0` success; `1` partial failure under `--strict`, or `verify` outcome `FAIL` or `INCOMPLETE`; `2` structural error (unreadable or oversized file, malformed JSON, bad snapshot, settlement before valuation). Invalid bond rows never abort a batch: each is returned in input order with `status`, `error_type` and `message`.
 
 ### Input formats (schema version 1)
 
@@ -88,7 +146,7 @@ Exit codes: `0` success; `1` partial failure under `--strict` or any failed `ver
 
 ## Sample run
 
-`make run` prints the stages below and writes `results/` (`prices.json/.csv`, `cashflows.csv`, `risk.csv`, `scenarios.csv`, `verify.json`, `elasticity.json`, `explain_CORP-LONGSTUB.txt`, `benchmark_mini.json`, `report.md`). Excerpt of a real run:
+`make run` prints the stages below and writes them to the fresh `runs/demo-<time>.<id>/` directory it names on its last line; `make run-local` (or `python -m bondforge demo`) writes the same files to `results/`, which is where the workbench and `npm run sync-mocks` look. Files: `prices.json/.csv`, `cashflows.csv`, `risk.csv`, `scenarios.csv`, `verify.json`, `elasticity.json`, `explain_CORP-LONGSTUB.txt`, `benchmark_mini.json`, `report.md`. Excerpt of a real run:
 
 ```
 [1/7] load & validate
@@ -136,25 +194,27 @@ Three lifetimes are explicit: **contract** (market-independent), **settlement** 
 
 ## Verification
 
-* **197 tests in the local engine suite** (`tests/`, plus 6 HTTP wrapper tests in `api/test_endpoints.py` and 5 frontend unit tests in `frontend/src/`): hand-derived golden fixtures (`tests/golden`), unit, deterministic Hypothesis property tests (`derandomize=True`; random contracts must price with invariants intact or fail with a typed error), CLI/integration, and the QuantLib oracle.
+* **348 tests in the local engine suite** (`tests/`, including the oracle; branch coverage of `src/bondforge` is 91% via `make coverage`, which fails under 90%; plus 9 HTTP wrapper tests in `api/test_endpoints.py` and 10 frontend tests in `frontend/src/`): hand-derived golden fixtures (`tests/golden`), unit, deterministic Hypothesis property tests (`derandomize=True`; random contracts must price with invariants intact or fail with a typed error), CLI/integration, and the QuantLib oracle.
 * **QuantLib oracle** (`make oracle`, writes `results/oracle_matrix.csv`): bonds are rebuilt from the raw term sheet. 288 of the 288 comparable checks match across 32 fixtures, plus one documented convention difference: unadjusted schedule dates, payment dates, coupon amounts, settlement dates, accrued, clean/dirty (<= 1e-8 per 100) and YTM (<= 1e-9). That difference, `G3b`, is classified `UNSUPPORTED_BY_COMPARISON` (not a failed test): for a first coupon clamped to a short month QuantLib projects the stub's ICMA reference period back from that clamped date, while this engine uses the maturity-anchored grid (`23/186` vs `11/93`). The test asserts QuantLib's actual behaviour so the difference cannot go stale.
 * **Tolerance policy** (fixed before the held-out checks): float64 vs Decimal `|diff| <= 1e-9 + 1e-10*|ref|` per 100; day counts and schedules by exact equality. Measured errors are far inside this, see below.
-* `python -m bondforge verify` runs the checks that make sense on *your* inputs and reports `PASS`/`FAIL`/`NOT_RUN` with the number of bonds each check covered (it is not the full regression suite). A resolved bond that cannot be priced (for example a missing curve) makes the `PRICE` check, and the exit code, fail; it is never dropped silently.
+* `python -m bondforge verify` runs the checks that make sense on *your* inputs and reports `PASS`/`FAIL`/`NOT_RUN` per check, with the number of bonds each covered (it is not the full regression suite), and an overall outcome: `FAIL` if any check failed; `INCOMPLETE` if nothing failed but a mandatory check did not run (an empty, all-invalid or all-matured portfolio verifies nothing); `PASS` only when every mandatory check ran and passed. Only `PASS` exits 0. A resolved bond that cannot be priced makes `PRICE` fail; a batch-engine error is a `FAIL`, never `NOT_RUN`. `--strict` also fails on any row rejected before pricing, and `--expect-rejected ID,ID` demands exactly those rejections (the demo uses this for its deliberately invalid fixtures). `/api/verify` returns `{outcome, pass, fail, not_run, scope, checks}`; HTTP 200 does not mean `PASS`, and verification runs on the base curve (`scope` says so).
 
 ## Measured results
 
-From `make benchmark` (`results/benchmark.md`): Apple M4, 10 cores, 16 GB, macOS, Python 3.12.16, NumPy 2.5.5, one thread, each workload in its own process; seeded synthetic portfolios with mixed frequencies, day counts, calendars, stubs and curves.
+The [benchmark report](results/benchmark.md) and [raw JSON](results/benchmark.json) record the clean implementation SHA, seed, workloads, excluded rows, samples, and timings. The run used `make benchmark` on an Apple M4 (10 cores, 16 GB) with Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1, and QuantLib 1.44. Each workload ran in an isolated process with OMP, OpenBLAS, and MKL set to one thread. The lockfile SHA-256 was `94575757bba5ad04ac7d0f2e6869e6a5a6274959e85ed496b74e9697b9c0f22f`.
+
+Cold timings start from generated typed bond specs and exclude input generation and file parsing. They include contract compilation, settlement, packing, market compilation, pricing, and serialization. Warm timings reprice the same compiled arrays and curve. Peak RSS covers the isolated worker.
 
 | workload | priced / input | cash flows | cold end-to-end | warm batch reprice (median, p95, n) | scalar on the same arrays | speedup | peak RSS |
 |---|---:|---:|---:|---|---:|---:|---:|
-| W1 | 999 / 1,000 | 66,759 | 0.30 s | 0.5 ms (0.5 ms, 50) | 16 ms | 33x | 85 MB |
-| W2 | 9,972 / 10,000 | 664,778 | 3.60 s | 2.2 ms (2.4 ms, 30) | 169 ms | 78x | 529 MB |
-| W3 | 99,733 / 100,000 | 6,714,089 | 35.56 s | 16.8 ms (18.1 ms, 30) | 1,739 ms (n=3, so no p95) | 103x | 4,018 MB |
+| W1 | 999 / 1,000 | 66,759 | 0.30 s | 0.5 ms (0.5 ms, 50) | 17 ms | 33.4x | 85 MiB |
+| W2 | 9,972 / 10,000 | 664,778 | 3.56 s | 2.2 ms (2.3 ms, 30) | 171 ms | 76.4x | 533 MiB |
+| W3 | 99,733 / 100,000 | 6,714,089 | 37.97 s | 16.8 ms (17.6 ms, 30) | 1,705 ms (n=3) | 101.8x | 3,149 MiB |
 
 * Accuracy vs the 50-digit reference (W3, 2,000 sampled bonds): max error **8.5e-14** per 100, median 3.6e-15; 0 exceed the tolerance. Batch and scalar agree to 7e-16 relative on every priced bond.
-* Honest caveats: the "scalar" baseline is a straightforward Python loop over the same compiled arrays (no date dedup), so the speedup is mostly the cost of interpreting Python; unique-date dedup is *slower* at 1k bonds (0.85x) and 2.6x faster at 100k; pricing 9 shocks in one matrix pass is 2.1x faster at 1k but **1.0x at 100k** (memory-bound).
-* Where the cold time goes at 100k: contract compilation 25.7 s, settlement resolution 6.6 s, packing 3.2 s, pricing 0.02 s. The exact-rational Python contract layer is the 10x bottleneck, and it is also why peak memory is about 4 GB.
-* Decimal reference throughput is about 1,200 bonds/s.
+* Honest caveats: the "scalar" baseline is a straightforward Python loop over the same compiled arrays (no date dedup), so the speedup is mostly the cost of interpreting Python; unique-date dedup is *slower* at 1k bonds (0.96x) and 2.6x faster at 100k; pricing 9 shocks in one matrix pass is 2.04x faster at 1k and **0.98x at 100k** (memory-bound).
+* Where the cold time goes at 100k: contract compilation 26.5 s, settlement resolution 7.8 s, packing 3.6 s, pricing 0.02 s. The exact-rational Python contract layer is the 10x bottleneck, and it is also why peak memory is about 3.1 GiB.
+* Decimal reference throughput at 100k is about 1,100 bonds/s.
 
 **Elasticity estimator** (`make montecarlo`, 500 held-out seeds per cell, 0 failed fits, true beta -1.5, bond fixed effects and two controls):
 
@@ -176,7 +236,9 @@ When price variation is exogenous the intervals are calibrated (slightly conserv
 
 * Scope is as tabulated above. Adding a day count is one function plus one registry entry in `conventions/daycount.py` with independent fixtures; calendars are data; settlement and spread are flags.
 * The entitlement-gap rule rejects some settlement dates a market might accept; this is deliberate.
-* YTM is the explicitly named `ACT365F_PERIODIC` convention, not the street ICMA yield; the two differ for irregular periods.
+* YTM is the explicitly named `ACT365F_PERIODIC` convention, not the street ICMA yield; the two differ for irregular periods. The solver supports yields in `[-m(1 - 1e-12), 1e4]` (inclusive); a target outside that raises `YieldOutOfDomainError`.
+* A bond is priced only on the curve it names; passing another curve is an error unless `allow_curve_substitution=True` is given explicitly.
+* Input limits (engineering limits, not financial standards): numeric tokens <= 512 characters, <= 128 significant digits, |exponent| <= 256; files <= 64 MB; duplicate JSON keys, NaN/Infinity and unknown fields are rejected. JSON numbers are read as exact decimal lexemes (decimal strings are still preferred).
 * HC3 intervals are validated only for independent errors. Cluster-robust and instrumental-variable estimation are not implemented.
 * Single process. Process-level parallelism by `(curve, settlement)` group is the intended scaling step but is not built (see `SUBMISSION.md`).
 * Tested on macOS arm64 (local venv) and linux/arm64 (container). Not tested on amd64.

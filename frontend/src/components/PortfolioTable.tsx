@@ -50,6 +50,7 @@ const col = createColumnHelper<TableRowItem>();
 export function PortfolioTable({
   rows,
   riskRows,
+  bundled,
   loading,
   error,
   onGoInputs,
@@ -57,6 +58,7 @@ export function PortfolioTable({
 }: {
   rows: PriceResponseRow[];
   riskRows: RiskRow[];
+  bundled?: boolean;
   loading?: boolean;
   error?: ApiError | Error | null;
   onGoInputs?: () => void;
@@ -346,7 +348,7 @@ export function PortfolioTable({
             <Switch checked={showSidePanel} onCheckedChange={setShowSidePanel} />
             <span>Analytics Panel</span>
           </label>
-          <EngineToggle value={engine} onChange={setEngine} disabled={loading} />
+          <EngineToggle value={engine} onChange={setEngine} disabled={loading || bundled} />
         </div>
       </div>
 
@@ -363,6 +365,7 @@ export function PortfolioTable({
 
       <PortfolioToolbar
         table={table}
+        bundled={bundled}
         visibleRows={data.map((d) => d.raw)}
         hasSorting={sorting.length > 0}
         onResetSorting={() => setSorting([])}

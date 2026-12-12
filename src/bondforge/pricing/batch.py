@@ -301,7 +301,10 @@ def price_batch(
 def price_packed_scalar(
     portfolio: CompiledPortfolio, market: CompiledMarket, *, shifts_bp: Sequence[float] = (0.0,)
 ) -> BatchResult:
-    """Baseline: plain Python, one flow at a time, from the SAME packed arrays and curve objects as `price_batch`."""
+    """Baseline: plain Python, one flow at a time, from the SAME packed arrays and curve objects as `price_batch`.
+
+    Per-group curve lookup, currency and coverage failures are reported per row exactly as `price_batch` does, so the
+    two are comparable on mixed-validity portfolios, not just on valid input."""
     if portfolio.settlement_mode == "AUTO" and portfolio.resolved_for_valuation_date != market.valuation_date:
         raise SettlementError("portfolio resolved for a different valuation date; recompile")
     sh = _check_shifts(shifts_bp)
@@ -315,7 +318,16 @@ def price_packed_scalar(
     import bisect
 
     for g in portfolio.groups:
-        curve = market.curve(g.curve_id)
+        try:
+            curve = market.curve(g.curve_id)
+            if curve.currency != g.currency:
+                raise CurveDomainError(
+                    f"bond currency {g.currency} != curve {curve.curve_id} currency {curve.currency}"
+                )
+        except BondforgeError as e:
+            for ri, bid in zip(g.row_index, g.bond_ids, strict=True):
+                status[int(ri)], errors[int(ri)] = "ERROR", type(e)(e.message, bond_id=bid, field=e.field)
+            continue
         days, logs = curve.node_days, curve.node_logdf
 
         def logdf(n: int, days: tuple[int, ...] = days, logs: tuple[float, ...] = logs) -> float:

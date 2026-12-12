@@ -13,14 +13,14 @@ import {
   Switch,
 } from "@/components/ui";
 import { useWorkbenchStore } from "@/store/useWorkbenchStore";
-import { engineLabel } from "@/lib/format";
+import type { VerifyReport } from "@/types/bondforge";
 
 export function AppShell({
   apiConnected,
   totalBonds,
   errorBonds,
-  verifyPassCount,
-  verifyFailCount,
+  bundled,
+  verifyOutcome,
   onOpenCommandPalette,
   onOpenParityCompare,
   children,
@@ -28,8 +28,8 @@ export function AppShell({
   apiConnected: boolean;
   totalBonds?: number;
   errorBonds?: number;
-  verifyPassCount?: number;
-  verifyFailCount?: number;
+  bundled: boolean;
+  verifyOutcome?: VerifyReport["outcome"];
   onOpenCommandPalette: () => void;
   onOpenParityCompare: () => void;
   children: React.ReactNode;
@@ -41,9 +41,6 @@ export function AppShell({
     dataSource,
     activeScreen,
     setActiveScreen,
-    engine,
-    shiftBp,
-    settlementDate,
     theme,
     toggleTheme,
   } = useWorkbenchStore();
@@ -57,8 +54,7 @@ export function AppShell({
           onSelect={setActiveScreen}
           totalBonds={totalBonds}
           errorBonds={errorBonds}
-          verifyPassCount={verifyPassCount}
-          verifyFailCount={verifyFailCount}
+          verifyOutcome={verifyOutcome}
         />
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
           <header className="h-11 shrink-0 border-b bg-surface px-4 flex items-center justify-between gap-4">
@@ -71,7 +67,7 @@ export function AppShell({
                       className="cursor-pointer hover:opacity-85"
                     >
                       <Radio className="h-3 w-3" />
-                      <span>{apiConnected ? "API live" : "Static results/"}</span>
+                      <span>{apiConnected ? "API live" : bundled ? "Bundled sample" : "API unavailable"}</span>
                     </Badge>
                   </button>
                 </PopoverTrigger>
@@ -112,17 +108,6 @@ export function AppShell({
               <Badge variant="secondary" className="shrink-0">
                 val: {valuationDate}
               </Badge>
-              {settlementDate && (
-                <Badge variant="warn" className="shrink-0">
-                  settle override: {settlementDate}
-                </Badge>
-              )}
-              <Badge variant="accent" className="shrink-0">
-                {engineLabel(engine)}
-              </Badge>
-              <Badge variant={shiftBp === 0 ? "secondary" : "warn"} className="shrink-0">
-                shift: {shiftBp >= 0 ? `+${shiftBp}` : shiftBp} bp
-              </Badge>
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
@@ -156,7 +141,9 @@ export function AppShell({
             {!apiConnected && (
               <Alert variant="warn">
                 <AlertDescription className="mt-0 text-text">
-                  API server is offline — viewing saved <span className="font-mono">results/</span> mock artifacts (not live session calculations).
+                  {bundled
+                    ? "Sample results (bundled, not live)."
+                    : "Live session results are unavailable."}
                 </AlertDescription>
               </Alert>
             )}

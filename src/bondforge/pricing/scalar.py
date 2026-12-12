@@ -10,8 +10,15 @@ from bondforge.market.curve import CompiledCurve
 from bondforge.pricing.common import CashflowRow, PriceResult, check_compatible
 
 
-def price_scalar(rb: ResolvedBond, curve: CompiledCurve, shift: float = 0.0, audit: bool = False) -> PriceResult:
-    check_compatible(rb, curve, shift)
+def price_scalar(
+    rb: ResolvedBond,
+    curve: CompiledCurve,
+    shift: float = 0.0,
+    audit: bool = False,
+    *,
+    allow_curve_substitution: bool = False,
+) -> PriceResult:
+    check_compatible(rb, curve, shift, allow_curve_substitution=allow_curve_substitution)
     spec = rb.contract.spec
     ls, ts = curve.log_df(rb.settlement), curve.time(rb.settlement)
     pvs: list[float] = []

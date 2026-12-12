@@ -28,20 +28,22 @@ from bondforge.conventions.daycount import year_fraction
 from bondforge.demo import elasticity_report
 from bondforge.errors import BondforgeError, MaturedError, SettlementError, ValidationError
 from bondforge.explain import explain_bond
-from bondforge.io import parse_bonds, parse_calendars, parse_date, parse_market
+from bondforge.io import loads_strict, parse_bonds, parse_calendars, parse_date, parse_market
 from bondforge.market.curve import CompiledCurve, CompiledMarket, compile_market
 from bondforge.models import RowFailure
 from bondforge.pipeline import Row, cashflow_audit, compile_rows, price_rows, resolve_rows
 from bondforge.pricing.batch import CompiledPortfolio, compile_portfolio, price_batch
 from bondforge.pricing.reference import price_reference
 from bondforge.pricing.scalar import price_scalar
-from bondforge.verify import run_verification
+from bondforge.verify import run_verification, verification_report
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SAMPLE_DIR = ROOT_DIR / "sample_data"
 RESULTS_DIR = ROOT_DIR / "results"
 
-MAX_UPLOAD_BYTES = 64 * 1024 * 1024  # 64 MB cap to bound ~4 GB/100k-bond RSS
+MAX_UPLOAD_BYTES = 64 * 1024 * 1024
+MAX_SESSION_BONDS = 100_000
+MAX_SCENARIO_ROWS = 1_000_000
 MAX_SESSIONS = 8
 
 
@@ -70,9 +72,9 @@ def _store_session(state: SessionState) -> None:
             _SESSIONS.popitem(last=False)
 
 
-def _get_session(session_id: str | None) -> SessionState:
-    if not session_id:
-        raise ValidationError("missing 'session' id", field="session")
+def _get_session(session_id: object) -> SessionState:
+    if not isinstance(session_id, str) or not session_id:
+        raise ValidationError("session must be a non-empty string", field="session")
     with _SESSIONS_LOCK:
         sess = _SESSIONS.get(session_id)
         if sess is None:
@@ -81,16 +83,9 @@ def _get_session(session_id: str | None) -> SessionState:
         return sess
 
 
-def _reject_nan_constant(name: str) -> Any:
-    raise ValidationError(f"JSON constant {name} is not allowed")
-
-
 def _json_loads_strict(raw: bytes | str) -> Any:
-    text = raw.decode("utf-8") if isinstance(raw, bytes) else raw
-    try:
-        return json.loads(text, parse_constant=_reject_nan_constant)
-    except json.JSONDecodeError as e:
-        raise ValidationError(f"invalid JSON: {e}") from e
+    """Same strict decoder as the CLI: bounded numbers, exact lexemes, no duplicate keys or NaN, typed errors."""
+    return loads_strict(raw)
 
 
 def _fr_str(x: Fraction) -> str:
@@ -161,6 +156,9 @@ def _compile_and_store(
     market_obj: Any,
     demand_csv: str | None,
 ) -> dict[str, Any]:
+    if isinstance(bonds_obj, dict) and isinstance(bonds_obj.get("bonds"), list):
+        if len(bonds_obj["bonds"]) > MAX_SESSION_BONDS:
+            raise ValidationError(f"portfolio exceeds {MAX_SESSION_BONDS:,} bonds", field="bonds")
     parsed_bonds = parse_bonds(bonds_obj)
     calendars = parse_calendars(calendars_obj)
     market_snap = parse_market(market_obj)
@@ -311,6 +309,16 @@ def _validate_shift_bp(val: Any, field: str = "shift_bp") -> int:
     return val
 
 
+def _scenario_shifts(raw: Any, bond_count: int) -> list[int]:
+    if not isinstance(raw, list) or not raw:
+        raise ValidationError("shifts_bp must be a non-empty list of integers", field="shifts_bp")
+    if len(raw) * max(1, bond_count) > MAX_SCENARIO_ROWS:
+        raise ValidationError(
+            f"scenario request exceeds {MAX_SCENARIO_ROWS:,} bond-shift pairs", field="shifts_bp"
+        )
+    return [_validate_shift_bp(x, "shifts_bp") for x in raw]
+
+
 def _price_from_compiled(
     sess: SessionState,
     shifts_bp: tuple[int, ...],
@@ -449,7 +457,12 @@ def _parse_multipart(content_type: str, body: bytes) -> dict[str, str]:
         if isinstance(name, str):
             payload = part.get_payload(decode=True)
             if isinstance(payload, (bytes, bytearray)):
-                parts[name] = payload.decode("utf-8")
+                if name in parts:
+                    raise ValidationError(f"duplicate multipart field {name!r}", field=name)
+                try:
+                    parts[name] = payload.decode("utf-8")
+                except UnicodeDecodeError:
+                    raise ValidationError(f"{name} must be UTF-8 encoded", field=name) from None
     return parts
 
 
@@ -687,9 +700,7 @@ class BondforgeHandler(BaseHTTPRequestHandler):
                 s_date_raw = body.get("settlement_date")
                 shifts_raw = body.get("shifts_bp")
                 if shifts_raw is not None:
-                    if not isinstance(shifts_raw, list) or not shifts_raw:
-                        raise ValidationError("shifts_bp must be a non-empty list of integers", field="shifts_bp")
-                    shifts_tuple = tuple(_validate_shift_bp(x, "shifts_bp") for x in shifts_raw)
+                    shifts_tuple = tuple(_scenario_shifts(shifts_raw, len(sess.resolved)))
                     if s_date_raw is not None and s_date_raw != "":
                         rows = _effective_resolved(sess, s_date_raw)
                         port = compile_portfolio(rows, settlement_mode="EXPLICIT")
@@ -722,14 +733,12 @@ class BondforgeHandler(BaseHTTPRequestHandler):
                 base_shift_bp = _validate_shift_bp(body.get("shift_bp", 0), "shift_bp")
                 base_shift = base_shift_bp / 10_000.0
                 s_date_raw = body.get("settlement_date")
-                eff_rows = _effective_resolved(sess, s_date_raw)
                 shifts_raw = body.get("shifts_bp")
                 if shifts_raw is None:
                     shifts_bp = [-200, -100, -25, -1, 0, 1, 25, 100, 200]
                 else:
-                    if not isinstance(shifts_raw, list) or not shifts_raw:
-                        raise ValidationError("shifts_bp must be a non-empty list of integers", field="shifts_bp")
-                    shifts_bp = [_validate_shift_bp(x, "shifts_bp") for x in shifts_raw]
+                    shifts_bp = _scenario_shifts(shifts_raw, len(sess.resolved))
+                eff_rows = _effective_resolved(sess, s_date_raw)
                 risk_rows: list[dict[str, Any]] = []
                 scen_rows: list[dict[str, Any]] = []
                 errors: list[dict[str, Any]] = []
@@ -807,17 +816,11 @@ class BondforgeHandler(BaseHTTPRequestHandler):
                 sess = _get_session(body.get("session"))
                 eff_rows = _effective_resolved(sess, body.get("settlement_date"))
                 checks = run_verification(eff_rows, sess.market, sess.calendars)
+                # `outcome` is PASS | FAIL | INCOMPLETE; HTTP 200 either way (the request succeeded), so clients must
+                # look at `outcome`, never at the status code or at the absence of FAIL rows.
                 self._send_json(
                     HTTPStatus.OK,
-                    [
-                        {
-                            "check_id": c.check_id,
-                            "name": c.name,
-                            "status": c.status,
-                            "detail": c.detail,
-                        }
-                        for c in checks
-                    ],
+                    verification_report(checks, body.get("settlement_date") or None),
                 )
                 return
 

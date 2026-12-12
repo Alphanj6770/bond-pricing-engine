@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "bonds": [
+    {
+      "bond_id": "UNSEEN-ZERO-001",
+      "instrument_type": "ZERO_COUPON",
+      "currency": "INR",
+      "notional": "1000",
+      "issue_date": "2027-01-01",
+      "accrual_start_date": "2027-01-01",
+      "maturity_date": "2028-01-01",
+      "calendar_id": "WEEKEND_ONLY",
+      "payment_convention": "UNADJUSTED",
+      "settlement_lag_business_days": 0,
+      "redemption_percent": "100",
+      "curve_id": "C"
+    }
+  ]
+}

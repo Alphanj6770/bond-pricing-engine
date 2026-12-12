@@ -4,6 +4,13 @@
 
 m is the coupon frequency (1 for zero coupons). The solver works on log P so that nothing overflows near y -> -m,
 brackets both towards -m and upwards, and accepts a root only if the relative price residual is tiny.
+
+Supported yield domain (what the solver can actually represent, not the whole open interval):
+    -m * (1 - 1e-12) <= y <= MAX_YIELD (= 1e4, inclusive).
+A target needing a yield outside it raises `YieldOutOfDomainError`; a root that is found but fails the residual test
+raises plain `SolverError` (a genuine solver failure, which `verify` treats as a failure, not as "unsupported").
+Public helpers reject negative, non-finite or non-positive-time flows instead of silently dropping them; flows with a
+cash amount of exactly zero are ignored on purpose (a zero coupon contributes nothing to the price).
 """
 
 from __future__ import annotations
@@ -17,7 +24,8 @@ import numpy as np
 from scipy.optimize import brentq
 
 from bondforge.contract.settlement import ResolvedBond
-from bondforge.errors import SolverError, ValidationError
+from bondforge.conventions.daycount import VALID_FREQUENCIES
+from bondforge.errors import NumericalError, SolverError, ValidationError, YieldOutOfDomainError
 
 MAX_YIELD = 1e4
 RESIDUAL_TOL = 1e-12
@@ -26,10 +34,13 @@ Flows = Sequence[tuple[float, float]]  # (tau_years, cash_flow)
 
 def price_from_yield(flows: Flows, y: float, m: int) -> float:
     """Dirty price at yield `y` (stable form exp(-m*tau*log1p(y/m)))."""
-    if not y > -m:
+    if not (math.isfinite(y) and y > -m):
         raise ValidationError(f"yield {y} outside domain y > -{m}")
     k = math.log1p(y / m)
-    return math.fsum(cf * math.exp(-m * tau * k) for tau, cf in flows)
+    try:
+        return math.fsum(cf * math.exp(-m * tau * k) for tau, cf in flows)
+    except (OverflowError, ValueError) as e:  # exp overflow, or fsum of an infinite partial sum
+        raise NumericalError(f"price at yield {y} is not representable in float64") from e
 
 
 def flow_times(settlement: date, flows: Sequence[tuple[date, object]]) -> list[float]:
@@ -46,19 +57,30 @@ def _logsumexp(x: np.ndarray) -> float:
     return mx + math.log(float(np.exp(x - mx).sum()))
 
 
+def _check_frequency(m: int) -> None:
+    if isinstance(m, bool) or not isinstance(m, int) or m not in VALID_FREQUENCIES:
+        raise ValidationError(f"yield compounding frequency must be one of {sorted(VALID_FREQUENCIES)}, got {m!r}")
+
+
 def _prepare(flows: Flows) -> tuple[np.ndarray, np.ndarray]:
-    pos = [(tau, cf) for tau, cf in flows if cf > 0]
+    for tau, cf in flows:
+        if not (math.isfinite(tau) and math.isfinite(cf)):
+            raise ValidationError(f"non-finite flow (tau={tau}, cash flow={cf})")
+        if cf < 0:
+            raise ValidationError(f"negative cash flow {cf} is outside the positive-cash-flow model")
+        if cf > 0 and not tau > 0:
+            raise ValidationError("cash flows must be strictly after settlement")
+    pos = [(tau, cf) for tau, cf in flows if cf > 0]  # exact zeros contribute nothing and are ignored explicitly
     if not pos:
         raise ValidationError("no positive cash flows to solve a yield against")
     taus = np.array([t for t, _ in pos], dtype=np.float64)
-    if not np.all(taus > 0):
-        raise ValidationError("cash flows must be strictly after settlement")
     return np.log(np.array([c for _, c in pos], dtype=np.float64)), taus
 
 
 def solve_ytm(flows: Flows, target_dirty: float, m: int) -> float:
     if not (math.isfinite(target_dirty) and target_dirty > 0):
         raise ValidationError(f"target dirty price must be positive and finite, got {target_dirty}")
+    _check_frequency(m)
     ln_cf, taus = _prepare(flows)
     ln_t = math.log(target_dirty)
 
@@ -69,11 +91,11 @@ def solve_ytm(flows: Flows, target_dirty: float, m: int) -> float:
     while g(lo) < 0:  # price at `lo` is below target: need a lower yield, i.e. move towards -m
         lo = -m + (lo + m) / 2
         if lo + m < 1e-12 * m:
-            raise SolverError("yield below the supported domain: the target price is unattainably high")
+            raise YieldOutOfDomainError("yield below the supported domain: the target price is unattainably high")
     while g(hi) > 0:
-        hi *= 2
-        if hi > MAX_YIELD:
-            raise SolverError(f"yield above {MAX_YIELD:g}: the target price is unattainably low")
+        if hi >= MAX_YIELD:  # MAX_YIELD itself is tested: the doubling sequence must not jump over it
+            raise YieldOutOfDomainError(f"yield above {MAX_YIELD:g}: the target price is unattainably low")
+        hi = min(hi * 2, MAX_YIELD)
     y = float(brentq(g, lo, hi, xtol=1e-15, rtol=4 * np.finfo(float).eps, maxiter=500))
     if abs(math.expm1(g(y))) > RESIDUAL_TOL:
         raise SolverError(f"yield solver did not converge (relative residual {abs(math.expm1(g(y))):.2e})")
@@ -91,13 +113,21 @@ class YieldRisk:
 
 def yield_risk(flows: Flows, y: float, m: int) -> YieldRisk:
     """Closed-form duration/convexity at yield `y`, computed with softmax weights (overflow-free)."""
+    _check_frequency(m)
+    if not (math.isfinite(y) and y > -m):
+        raise ValidationError(f"yield {y} outside domain y > -{m}")
     ln_cf, taus = _prepare(flows)
     x = _terms(flows, y, m, ln_cf, taus)
     mx = float(x.max())
     e = np.exp(x - mx)
     w = e / e.sum()
     a = 1.0 + y / m
-    p = math.exp(mx) * float(e.sum())
+    try:
+        p = math.exp(mx) * float(e.sum())
+    except OverflowError:
+        p = math.inf
+    if not math.isfinite(p):  # weights are overflow-free, the absolute price may not be representable
+        raise NumericalError("dirty price at this yield is not representable in float64")
     dur = float((w * taus).sum() / a)
     cvx = float((w * taus * (taus + 1.0 / m)).sum() / (a * a))
     return YieldRisk(y, p, dur, cvx, dur * p * 1e-4)

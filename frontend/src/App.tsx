@@ -5,10 +5,10 @@ import { PortfolioTable } from "@/components/PortfolioTable";
 import { BondInspector } from "@/components/BondInspector";
 import { CommandPalette } from "@/components/CommandPalette";
 import { EngineParityDialog } from "@/components/EngineParityDialog";
-import { TooltipProvider } from "@/components/ui";
+import { Badge, TooltipProvider } from "@/components/ui";
 import { InputsScreen } from "@/screens/InputsScreen";
 import { CurveScenariosScreen } from "@/screens/CurveScenariosScreen";
-import { VerifyScreen } from "@/screens/VerifyScreen";
+import { VerifyScreen, verificationOutcome } from "@/screens/VerifyScreen";
 import { ElasticityScreen } from "@/screens/ElasticityScreen";
 import { EvidenceScreen } from "@/screens/EvidenceScreen";
 import { useWorkbenchStore } from "@/store/useWorkbenchStore";
@@ -36,6 +36,7 @@ import {
   STATIC_SCENARIOS,
   STATIC_VERIFY,
 } from "@/mocks/staticData";
+import { engineLabel } from "@/lib/format";
 import type { PricedRow } from "@/types/bondforge";
 
 const queryClient = new QueryClient({
@@ -51,6 +52,7 @@ function Workbench() {
   const {
     session,
     sessionInfo,
+    engine,
     hasDemand,
     activeScreen,
     setActiveScreen,
@@ -77,6 +79,7 @@ function Workbench() {
   const healthQuery = useApiHealth();
   const apiConnected = Boolean(healthQuery.data);
   const { loadSample, loadCustom } = useLoadSession(apiConnected);
+  const bundled = healthQuery.data === false && !session && !loadSample.isError;
 
   const pricesQuery = usePrices(apiConnected);
   const riskQuery = useRisk(apiConnected);
@@ -90,52 +93,31 @@ function Workbench() {
   );
   const results = useResults(apiConnected, activeScreen === "evidence");
 
-  const activePrices = apiConnected ? (pricesQuery.data ?? []) : STATIC_PRICES;
-  const activeRisk = apiConnected ? (riskQuery.data?.risk ?? []) : STATIC_RISK;
-  const activeScenarios = apiConnected ? (riskQuery.data?.scenarios ?? []) : STATIC_SCENARIOS;
-  const activeCurves =
-    apiConnected && session
-      ? (curvesQuery.data?.curves ?? [])
-      : !apiConnected
-        ? buildStaticCurves()
-        : [];
-  const activeVerify = apiConnected && session ? (verifyQuery.data ?? []) : !apiConnected ? STATIC_VERIFY : [];
-  const activeElasticity =
-    apiConnected && session
-      ? hasDemand
-        ? (elasticityQuery.data ?? null)
-        : null
-      : !apiConnected
-        ? STATIC_ELASTICITY
-        : null;
-  const activeExplain =
-    selectedBondId === null
-      ? null
-      : apiConnected && session
-        ? (explainQuery.data ?? null)
-        : !apiConnected
-          ? buildStaticExplain(selectedBondId)
-          : null;
+  const activePrices = bundled ? STATIC_PRICES : apiConnected ? pricesQuery.data ?? [] : [];
+  const activeRisk = bundled ? STATIC_RISK : apiConnected ? riskQuery.data?.risk ?? [] : [];
+  const activeScenarios = bundled ? STATIC_SCENARIOS : apiConnected ? riskQuery.data?.scenarios ?? [] : [];
+  const activeCurves = bundled ? buildStaticCurves() : apiConnected ? curvesQuery.data?.curves ?? [] : [];
+  const activeVerify = bundled ? STATIC_VERIFY : apiConnected ? verifyQuery.data ?? null : null;
+  const activeElasticity = bundled ? STATIC_ELASTICITY : apiConnected && hasDemand ? elasticityQuery.data ?? null : null;
+  const activeExplain = bundled && selectedBondId
+    ? buildStaticExplain(selectedBondId)
+    : apiConnected ? explainQuery.data ?? null : null;
 
-  const activeBenchmark = apiConnected
-    ? (results.benchmark.data ?? null)
-    : STATIC_BENCHMARK;
-  const activeMontecarlo = apiConnected
-    ? (results.montecarlo.data ?? null)
-    : STATIC_MONTECARLO;
-  const activeOracle = apiConnected
-    ? (results.oracle.data ?? null)
-    : STATIC_ORACLE_MATRIX;
+  const activeBenchmark = bundled ? STATIC_BENCHMARK : apiConnected ? results.benchmark.data ?? null : null;
+  const activeMontecarlo = bundled ? STATIC_MONTECARLO : apiConnected ? results.montecarlo.data ?? null : null;
+  const activeOracle = bundled ? STATIC_ORACLE_MATRIX : apiConnected ? results.oracle.data ?? null : null;
+  const evidenceQuery = results[evidenceTab];
+  const priceContext = activePrices.find((r): r is PricedRow => r.status === "OK");
+  const riskContext = riskQuery.data;
+  const priceError = extractError(loadSample.error || pricesQuery.error);
+  const riskError = extractError(riskQuery.error || curvesQuery.error);
+  const verifyError = extractError(loadSample.error || verifyQuery.error);
 
   const okBondIds = useMemo(
     () => activePrices.filter((r): r is PricedRow => r.status === "OK").map((r) => r.bond_id),
     [activePrices]
   );
 
-  const verifyPassCount =
-    activeVerify.length > 0 ? activeVerify.filter((c) => c.status === "PASS").length : undefined;
-  const verifyFailCount =
-    activeVerify.length > 0 ? activeVerify.filter((c) => c.status === "FAIL").length : undefined;
   const errorBondsCount = activePrices.filter((r) => r.status !== "OK").length;
 
   return (
@@ -143,52 +125,79 @@ function Workbench() {
       apiConnected={apiConnected}
       totalBonds={activePrices.length}
       errorBonds={errorBondsCount}
-      verifyPassCount={verifyPassCount}
-      verifyFailCount={verifyFailCount}
+      bundled={bundled}
+      verifyOutcome={activeVerify && !verifyError ? verificationOutcome(activeVerify) : undefined}
       onOpenCommandPalette={() => setCmdOpen(true)}
       onOpenParityCompare={() => setParityOpen(true)}
     >
       {activeScreen === "inputs" && (
         <InputsScreen
           apiConnected={apiConnected}
+          bundled={bundled}
           sessionInfo={sessionInfo}
           loading={loadSample.isPending || loadCustom.isPending}
-          error={extractError(loadSample.error || loadCustom.error)}
+          error={extractError(loadCustom.error || loadSample.error)}
           onLoadSample={() => loadSample.mutate()}
           onLoadCustom={(payload) => loadCustom.mutate(payload)}
           onGoPortfolio={() => setActiveScreen("portfolio")}
         />
       )}
 
+      {activeScreen === "portfolio" && (priceContext || (apiConnected && session && !priceError)) && (
+        <CalculationContext
+          session={bundled ? null : session}
+          settlement={bundled ? null : settlementDate}
+          shift={priceContext?.shift_bp ?? shiftBp}
+          engine={engineLabel(priceContext?.engine ?? engine)}
+        />
+      )}
       {activeScreen === "portfolio" && (
         <PortfolioTable
           rows={activePrices}
           riskRows={activeRisk}
-          loading={Boolean(apiConnected && (!session || pricesQuery.isFetching))}
-          error={extractError(loadSample.error || pricesQuery.error)}
+          bundled={bundled}
+          loading={healthQuery.isPending || Boolean(apiConnected && !priceError && (!session || pricesQuery.isFetching))}
+          error={priceError ?? extractError(riskQuery.error)}
           onGoInputs={() => setActiveScreen("inputs")}
           onOpenParityCompare={() => setParityOpen(true)}
         />
       )}
 
+      {activeScreen === "curve" && (bundled || (apiConnected && riskContext && !riskError)) && (
+        <CalculationContext
+          session={bundled ? null : session}
+          settlement={bundled ? null : riskContext?.settlement_date ?? null}
+          shift={bundled ? 0 : riskContext?.shift_bp ?? 0}
+          engine="Float64 scalar"
+        />
+      )}
       {activeScreen === "curve" && (
         <CurveScenariosScreen
           curves={activeCurves}
           priceRows={activePrices}
           riskRows={activeRisk}
           scenarios={activeScenarios}
-          shiftBp={shiftBp}
-          onShiftBpChange={setShiftBp}
+          shiftBp={bundled ? 0 : shiftBp}
+          onShiftBpChange={apiConnected ? setShiftBp : undefined}
           loading={curvesQuery.isFetching || riskQuery.isFetching}
-          error={extractError(riskQuery.error || curvesQuery.error)}
+          error={riskError ?? (riskContext?.errors[0] ? { ...riskContext.errors[0], field: null } : null)}
         />
       )}
 
+      {activeScreen === "verify" && activeVerify && !verifyError && (
+        <CalculationContext
+          session={bundled ? null : session}
+          settlement={activeVerify.scope.settlement_date}
+          shift={activeVerify.scope.shift_bp}
+          engine="Scalar, Decimal reference, batch"
+        />
+      )}
       {activeScreen === "verify" && (
         <VerifyScreen
-          checks={activeVerify}
+          report={activeVerify}
+          bundled={bundled}
           loading={verifyQuery.isFetching}
-          error={extractError(verifyQuery.error)}
+          error={verifyError}
           onRefresh={apiConnected && session ? () => void verifyQuery.refetch() : undefined}
           onOpenOracle={() => {
             setEvidenceTab("oracle");
@@ -216,6 +225,9 @@ function Workbench() {
           benchmark={activeBenchmark}
           montecarlo={activeMontecarlo}
           oracleMatrix={activeOracle}
+          bundled={bundled}
+          error={extractError(evidenceQuery.error)}
+          loading={healthQuery.isPending || evidenceQuery.isFetching}
         />
       )}
 
@@ -253,6 +265,22 @@ function Workbench() {
         apiConnected={apiConnected}
       />
     </AppShell>
+  );
+}
+
+function CalculationContext({ session, settlement, shift, engine }: {
+  session: string | null;
+  settlement: string | null;
+  shift: number;
+  engine: string;
+}) {
+  return (
+    <div aria-label="Calculation context" className="flex flex-wrap gap-2">
+      <Badge variant="secondary">Session {session ?? "bundled sample"}</Badge>
+      <Badge variant="secondary">Settlement {settlement ?? "per bond"}</Badge>
+      <Badge variant="secondary">Shift {shift > 0 ? "+" : ""}{shift} bp</Badge>
+      <Badge variant="secondary">{engine}</Badge>
+    </div>
   );
 }
 

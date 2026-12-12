@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import type { ScreenId } from "@/types/bondforge";
+import type { ScreenId, VerifyReport } from "@/types/bondforge";
 
 const NAV_GROUPS: {
   heading: string;
@@ -42,15 +42,13 @@ export function SideNav({
   onSelect,
   totalBonds = 0,
   errorBonds = 0,
-  verifyPassCount,
-  verifyFailCount,
+  verifyOutcome,
 }: {
   activeScreen: ScreenId;
   onSelect: (id: ScreenId) => void;
   totalBonds?: number;
   errorBonds?: number;
-  verifyPassCount?: number;
-  verifyFailCount?: number;
+  verifyOutcome?: VerifyReport["outcome"];
 }) {
   return (
     <aside className="w-60 shrink-0 border-r bg-surface flex flex-col justify-between select-none">
@@ -111,14 +109,12 @@ export function SideNav({
                         )}
                       </div>
                     )}
-                    {item.id === "verify" && verifyPassCount !== undefined && (
+                    {item.id === "verify" && verifyOutcome && (
                       <Badge
-                        variant={verifyFailCount && verifyFailCount > 0 ? "bad" : "ok"}
+                        variant={verifyOutcome === "PASS" ? "ok" : verifyOutcome === "FAIL" ? "bad" : "warn"}
                         className="text-[10px] px-1 shrink-0"
                       >
-                        {verifyFailCount && verifyFailCount > 0
-                          ? `${verifyFailCount} FAIL`
-                          : `${verifyPassCount} PASS`}
+                        {verifyOutcome}
                       </Badge>
                     )}
                   </button>

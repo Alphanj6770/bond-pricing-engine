@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from bondforge import __version__
-from bondforge.errors import BondforgeError
+from bondforge.errors import BondforgeError, ValidationError
 from bondforge.io import parse_date
 
 
@@ -51,6 +51,12 @@ def build_parser() -> argparse.ArgumentParser:
     ex.add_argument("--bond-id", required=True)
     v = sub.add_parser("verify", help="runtime invariant and reference-parity checks on your inputs")
     _inputs(v)
+    v.add_argument("--strict", action="store_true", help="any row rejected before pricing is a failure")
+    v.add_argument(
+        "--expect-rejected",
+        default=None,
+        help="comma-separated bond_ids that MUST be rejected (and no others); implies --strict",
+    )
     e = sub.add_parser("elasticity", help="fit price elasticity of demand")
     e.add_argument("--input", required=True)
     e.add_argument("--controls", default="", help="comma-separated numeric control columns")
@@ -103,7 +109,14 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         return D.run_demo(args.data, args.out)
     if args.command == "elasticity":
         rows = market = None
-        if args.bonds and args.calendars and args.market:
+        given = [f for f in ("bonds", "calendars", "market") if getattr(args, f)]
+        if given and len(given) != 3:  # the bridge needs all three inputs; refuse before fitting or writing anything
+            missing = [f"--{f}" for f in ("bonds", "calendars", "market") if f not in given]
+            raise ValidationError(
+                "the demand-to-rate bridge needs all three of --bonds, --calendars and --market (or none of them "
+                f"for a demand-only fit); missing {', '.join(missing)}"
+            )
+        if given:
             specs, cals, market = D.load_inputs(args.bonds, args.calendars, args.market)
             rows = resolve_rows(compile_rows(specs, cals), market)
         controls = tuple(c for c in args.controls.split(",") if c)
@@ -130,6 +143,9 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         print(f"{len(priced) - len(bad)} priced, {len(bad)} not priced; wrote {args.output}")
         for r in bad:
             print(f"  {r['bond_id']}: {r['status']} {r.get('error_type')}: {r.get('message')}", file=sys.stderr)
+        if args.strict and not priced:
+            print("error: --strict and the portfolio has no bond rows (nothing was priced)", file=sys.stderr)
+            return 1
         return 1 if (bad and args.strict) else 0
     if args.command == "explain":
         from bondforge.contract.settlement import ResolvedBond
@@ -150,14 +166,23 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         print(explain_bond(target, market.curve(target.contract.spec.curve_id)))
         return 0
     if args.command == "verify":
-        from bondforge.verify import run_verification, summarize
+        from bondforge.verify import overall_outcome, run_verification, summarize
 
-        checks = run_verification(resolved, market, cals)
+        expected = None
+        if args.expect_rejected is not None:
+            expected = {x.strip() for x in args.expect_rejected.split(",") if x.strip()}
+        elif args.strict:
+            expected = set()
+        checks = run_verification(resolved, market, cals, expected_rejected=expected)
         for c in checks:
             print(f"{c.status:<7} {c.check_id:<4} {c.name}  {c.detail}")
         npass, nfail, nrun = summarize(checks)
-        print(f"{npass} passed, {nfail} failed, {nrun} not run (runtime checks only; see the test suite for the rest)")
-        return 1 if nfail else 0
+        outcome = overall_outcome(checks)
+        print(
+            f"{npass} passed, {nfail} failed, {nrun} not run -> {outcome} "
+            "(runtime checks only; see the test suite for the rest)"
+        )
+        return 0 if outcome == "PASS" else 1
     parser.error(f"unknown command {args.command}")
     return 2
 

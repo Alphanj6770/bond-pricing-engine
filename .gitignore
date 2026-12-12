@@ -61,3 +61,6 @@ frontend/node_modules/.vite/
 # generated demo/benchmark scratch outputs (the committed evidence files are whitelisted above)
 results/*.csv
 !results/oracle_matrix.csv
+
+# per-invocation outputs of make run / make evaluate
+runs/

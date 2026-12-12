@@ -80,6 +80,20 @@ export interface VerifyCheck {
   detail: string;
 }
 
+export interface VerifyReport {
+  outcome: "PASS" | "FAIL" | "INCOMPLETE";
+  pass: number;
+  fail: number;
+  not_run: number;
+  mandatory_not_passed: string[];
+  scope: {
+    settlement_date: string | null;
+    shift_bp: number;
+    note: string;
+  };
+  checks: VerifyCheck[];
+}
+
 export interface BridgeRow {
   bond_id: string;
   shock: string;

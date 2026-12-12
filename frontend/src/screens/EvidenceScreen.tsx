@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ReferenceLine, Tooltip as RTooltip, XAxis, YAxis } from "recharts";
 import { StatusChip } from "@/components/StatusChip";
-import { EmptyState } from "@/components/StateViews";
+import { EmptyState, ErrorState, LoadingSkeleton } from "@/components/StateViews";
 import {
   Alert,
   AlertDescription,
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui";
 import { formatDecimalString, formatSci } from "@/lib/format";
 import type {
+  ApiError,
   BenchmarkJson,
   BenchmarkWorkload,
   MonteCarloRow,
@@ -59,6 +60,8 @@ export function BenchmarkTable({ data }: { data: BenchmarkJson }) {
           <span>RAM: {String(data.environment.ram_gb ?? "")} GB</span>
           <span>Python: {String(data.environment.python ?? "")}</span>
           <span>NumPy: {String(data.environment.numpy ?? "")}</span>
+          <span>Commit: {String(data.environment.git_sha ?? "unrecorded")}</span>
+          <span>Tree: {data.environment.git_dirty === false ? "clean" : data.environment.git_dirty === true ? "modified" : "unrecorded"}</span>
           <span>{String(data.environment.threads ?? "")}</span>
         </CardContent>
       </Card>
@@ -229,9 +232,9 @@ export function OracleMatrixTable({ rows }: { rows: OracleMatrixRow[] }) {
 
   return (
     <div className="space-y-2.5">
-      {rows.length > 0 && rows.length < 280 && (
+      {rows.length < 289 && (
         <Alert variant="warn">
-          <AlertTitle>Partial oracle matrix on disk ({rows.length} rows)</AlertTitle>
+          <AlertTitle>Partial oracle matrix ({rows.length} rows)</AlertTitle>
           <AlertDescription>
             Expected 289 comparison rows across 32 fixtures. Run{" "}
             <span className="font-mono">make oracle</span> to regenerate the full{" "}
@@ -241,7 +244,7 @@ export function OracleMatrixTable({ rows }: { rows: OracleMatrixRow[] }) {
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-          <Badge variant="secondary">{rows.length} oracle fixtures</Badge>
+          <Badge variant="secondary">{rows.length} comparison rows</Badge>
           {Object.entries(counts).map(([k, v]) => (
             <Badge key={k} variant={k === "MATCH" ? "ok" : k.includes("FAIL") ? "bad" : "warn"}>
               {k}: {v}
@@ -292,12 +295,16 @@ export function EvidenceTabs({
   benchmark,
   montecarlo,
   oracleMatrix,
+  error,
+  loading,
 }: {
   activeTab: "benchmark" | "montecarlo" | "oracle";
   onTabChange: (t: "benchmark" | "montecarlo" | "oracle") => void;
   benchmark: BenchmarkJson | null;
   montecarlo: MonteCarloRow[] | null;
   oracleMatrix: OracleMatrixRow[] | null;
+  error: ApiError | Error | null;
+  loading: boolean;
 }) {
   return (
     <Tabs value={activeTab} onValueChange={(v) => onTabChange(v as "benchmark" | "montecarlo" | "oracle")}>
@@ -308,7 +315,7 @@ export function EvidenceTabs({
       </TabsList>
 
       <TabsContent value="benchmark" className="mt-3">
-        {benchmark ? (
+        {error ? <ErrorState error={error} /> : loading ? <LoadingSkeleton /> : benchmark ? (
           <BenchmarkTable data={benchmark} />
         ) : (
           <EmptyState title="Benchmark data not found" description="Run make benchmark to generate results/benchmark.json." />
@@ -316,7 +323,7 @@ export function EvidenceTabs({
       </TabsContent>
 
       <TabsContent value="montecarlo" className="mt-3">
-        {montecarlo ? (
+        {error ? <ErrorState error={error} /> : loading ? <LoadingSkeleton /> : montecarlo ? (
           <MonteCarloTable rows={montecarlo} />
         ) : (
           <EmptyState title="Monte Carlo data not found" description="Run make montecarlo to generate results/montecarlo.json." />
@@ -324,7 +331,7 @@ export function EvidenceTabs({
       </TabsContent>
 
       <TabsContent value="oracle" className="mt-3">
-        {oracleMatrix ? (
+        {error ? <ErrorState error={error} /> : loading ? <LoadingSkeleton /> : oracleMatrix ? (
           <OracleMatrixTable rows={oracleMatrix} />
         ) : (
           <EmptyState title="Oracle matrix not found" description="Run make oracle to generate results/oracle_matrix.csv." />
@@ -340,12 +347,18 @@ export function EvidenceScreen({
   benchmark,
   montecarlo,
   oracleMatrix,
+  bundled,
+  error,
+  loading,
 }: {
   activeTab: "benchmark" | "montecarlo" | "oracle";
   onTabChange: (t: "benchmark" | "montecarlo" | "oracle") => void;
   benchmark: BenchmarkJson | null;
   montecarlo: MonteCarloRow[] | null;
   oracleMatrix: OracleMatrixRow[] | null;
+  bundled: boolean;
+  error: ApiError | Error | null;
+  loading: boolean;
 }) {
   return (
     <div className="space-y-4">
@@ -354,7 +367,7 @@ export function EvidenceScreen({
           Empirical Evidence (Benchmark, Monte Carlo &amp; QuantLib Oracle)
         </h1>
         <p className="text-xs text-muted mt-0.5">
-          Read-only view of committed artifacts in results/: W1–W3 scaling, 500-seed HC3 coverage calibration, and independent QuantLib parity.
+          {bundled ? "Evidence artifacts (bundled, not live)." : "Saved evidence from the API server’s results directory."}
         </p>
       </div>
       <EvidenceTabs
@@ -363,6 +376,8 @@ export function EvidenceScreen({
         benchmark={benchmark}
         montecarlo={montecarlo}
         oracleMatrix={oracleMatrix}
+        error={error}
+        loading={loading}
       />
     </div>
   );

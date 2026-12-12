@@ -128,3 +128,61 @@ Every entry below is a defect that actually occurred and was reproduced; none ar
 
 ### D4. Expired session returned HTTP 422 instead of 404
 - An unknown or evicted session ID raised `ValidationError` (422). Fix: return HTTP `404` with `error_type: "SessionNotFoundError"`.
+
+## Fourth review (hardening review of commit `f2a3990`): source-level defects, each reproduced on that commit first
+
+### E1. `verify` exited 0 when nothing had been verified
+- Reproduced: an empty portfolio (and, by the same path, an all-invalid or all-matured one) printed a single `NOT_RUN` row and `python -m bondforge verify` returned 0, so an
+  automated caller read it as success.
+- Fix: an overall outcome `PASS | FAIL | INCOMPLETE`; a green result needs every mandatory check to have run (`verify.MANDATORY`). Exit 0 only on `PASS`. `--strict` and
+  `--expect-rejected IDS` judge rows rejected before pricing; the demo states its expected rejections explicitly. `/api/verify` returns the same `outcome`.
+- Regression: `tests/integration/test_hardening.py` (`test_c1_*`), and `api/test_endpoints.py::test_05`.
+
+### E2. The YTM bracket skipped the advertised upper bound
+- Reproduced: a one-year annual zero with a true yield of 9000 (or 10000) raised `SolverError`, because the doubling bracket jumped from 8192 to 16384 without testing `MAX_YIELD = 1e4`.
+- Fix: the last bracket step is clamped to `MAX_YIELD`; a target needing a yield outside the supported domain raises the new `YieldOutOfDomainError` (a `SolverError` subclass), so `verify` can
+  tell "unsupported" from "solver failed". The public helpers also now reject negative, non-finite or non-positive-time flows and invalid `m` instead of silently dropping flows.
+- Regression: `test_c2_*`.
+
+### E3. Unbounded exact-number parsing and lax schemas
+- Reproduced: `parse_fraction("1e200000")` was accepted and built a 664,386-bit integer; `{"calendars": null}` raised `TypeError`, `{"calendars": ["X"]}` raised `AttributeError`,
+  and an unknown top-level field was silently accepted although the docs said unknown fields are errors. JSON literals were also rounded through float64.
+- Fix: numeric tokens are bounded (512 characters, 128 significant digits, |exponent| <= 256) before any `Fraction` is built; JSON numbers are read as exact `Decimal` lexemes; duplicate JSON
+  keys, invalid UTF-8, oversized files and malformed lists/objects are typed `ValidationError`s; every document level rejects unknown fields. The limits are engineering limits, not financial standards.
+- Regression: `test_c3_*`.
+
+### E4. A bond could be priced on a different curve than the one it names
+- Reproduced: `price_scalar(rb, other_curve)` on a bond with `curve_id = "C"` returned a price (1145.94 vs the correct one). Only the pipeline selected curves by id.
+- Fix: `check_compatible` rejects a curve whose id differs from the bond's, unless `allow_curve_substitution=True` is passed explicitly. The packed-scalar benchmark baseline now reports
+  per-row curve/currency failures like the batch engine instead of raising for the whole call.
+- Regression: `test_c4_*`.
+
+### E5. Required checks could turn into `NOT_RUN` on an unexpected engine failure
+- Reproduced: with the batch engine raising, I15 and I17 reported `NOT_RUN`, so the run could exit 0. Also I01/I02 only tested adjacency and the final amount, I11 reused the audited scalar
+  discount factor, and I12 hid every solver failure behind a count.
+- Fix: any batch error while priced bonds exist is a `FAIL`; I01 checks endpoints, non-empty and strictly ordered periods; I02 checks principal placement and `redemption = notional x redemption%`;
+  I11 takes its DF from the Decimal reference; I12 uses the Decimal dirty price as an independent target and separates `YieldOutOfDomainError` (counted) from other solver failures (FAIL).
+- Regression: `test_c5_*`.
+
+### E6. Found by my own boundary audit: the demand bridge overflowed
+- Reproduced: `finite_shock_demand(-3.0, 1.0, 1e-300)` raised a bare `OverflowError`, and `(3.0, 1e-300, 1e300)` returned `inf` (which would have broken strict JSON).
+- Fix: typed `NumericalError` for overflow and for any non-finite result; `price_from_yield` and `yield_risk` also raise `NumericalError` for unrepresentable prices.
+- Regression: `tests/integration/test_numeric_boundaries.py`.
+
+### Not a defect, recorded for honesty
+- The same audit checked 11 extreme-but-supported contracts (100-year zeros at +/-100% rates, minimum and maximum notional, 1% redemption, accrued larger than half the dirty price): the 50-digit
+  Decimal reference agreed with an 80- and 100-digit run to better than 1e-40 of `|dirty| + |accrued|`, so no precision change was needed.
+- Disposable-copy mutation checks (not committed): removing settlement normalisation, including a cash flow paid on the settlement date, doubling the final principal, mis-ordering the
+  `reduceat` offsets, and making I04 always pass were each caught by the existing suite.
+
+## Review follow-up
+
+- The workbench discarded the verification outcome and showed green whenever no check failed. It now uses the full report and handles incomplete and zero-check responses in both the screen and sidebar. Frontend regression tests cover the response contract, failing and incomplete outcomes, and typed request errors.
+- The multipart upload form decoded file bytes before sending them, which could replace invalid UTF-8. The browser now forwards the original bytes and the API returns a typed validation error for duplicate JSON keys or invalid UTF-8.
+- Ordinary oracle runs could still rewrite the evidence when selection happened to produce enough rows. Only `make oracle` publishes a staged matrix after checking the exact row counts and the test command's exit status.
+
+- The API bounded upload bytes but could allocate scenario results proportional to every bond and requested shock. It now rejects portfolios and scenario grids above the documented limits, and rejects malformed session IDs with a typed validation error.
+
+The browser smoke test uploaded a three-row portfolio with a rejected instrument, then used Batch with 14 December 2026 settlement and a +50 bp shock. `CORP-LONGSTUB` clean price was 99.02879086061569 per 100, explain agreed within 1e-10 per 100, and the scalar risk dirty amount agreed within 1e-7. Verify showed 0 bp and reported INCOMPLETE for the all-invalid preset. A typed evidence error stayed visible and the cold offline browser showed labelled bundled evidence.
+
+The source review makes S1/F1/F2/Q1/O1/O2 optional. The measured cold path and remediation are documented. New amortization, back stubs, and street-yield modes require contract and parity work beyond the auction fixture. The synthetic demand design supports HC3 and does not supply a dependent market demand panel. The existing QuantLib matrix supplies the independent reference. The workbench changes address evidence and failure display without expanding the UI scope.

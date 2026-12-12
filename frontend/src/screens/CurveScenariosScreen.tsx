@@ -243,7 +243,7 @@ export function CurveScenariosScreen({
   riskRows: RiskRow[];
   scenarios: ScenarioRow[];
   shiftBp: number;
-  onShiftBpChange: (bp: number) => void;
+  onShiftBpChange?: (bp: number) => void;
   loading?: boolean;
   error?: ApiError | Error | null;
 }) {
@@ -275,6 +275,7 @@ export function CurveScenariosScreen({
   if (loading && curves.length === 0) return <LoadingSkeleton rows={5} />;
 
   if (curves.length === 0) {
+    if (error) return <ErrorState error={error} />;
     return (
       <EmptyState
         title="No discount curves loaded"
@@ -296,11 +297,13 @@ export function CurveScenariosScreen({
 
       {error && <ErrorState error={error} />}
 
-      <Card>
-        <CardContent className="p-3">
-          <ShiftSlider value={shiftBp} onChange={onShiftBpChange} />
-        </CardContent>
-      </Card>
+      {onShiftBpChange && (
+        <Card>
+          <CardContent className="p-3">
+            <ShiftSlider value={shiftBp} onChange={onShiftBpChange} />
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader className="py-2.5 flex-row flex-wrap items-center justify-between gap-3 space-y-0">

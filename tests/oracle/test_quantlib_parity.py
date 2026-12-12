@@ -1,6 +1,6 @@
 """Independent oracle: QuantLib built from the RAW term sheet (never from our resolved cash flows).
 
-Every comparison is recorded as MATCH / MISMATCH / UNSUPPORTED_BY_COMPARISON in results/oracle_matrix.csv.
+Use make oracle to regenerate results/oracle_matrix.csv from the full comparison run.
 MISMATCH fails the test. UNSUPPORTED is allowed only with a reason from UNSUPPORTED_REASONS.
 With ORACLE_REQUIRED=1 a missing QuantLib is a failure, never a skip.
 """
@@ -48,10 +48,12 @@ def _require_quantlib():
     saved = ql.Settings.instance().evaluationDate
     yield
     ql.Settings.instance().evaluationDate = saved
-    # Only persist the tracked evidence matrix on a full-module oracle run, never on targeted -k runs.
-    if len(MATRIX) >= 280:
-        out = ROOT / "results" / "oracle_matrix.csv"
-        out.parent.mkdir(exist_ok=True)
+    staged_matrix = os.environ.get("BONDFORGE_ORACLE_MATRIX")
+    if staged_matrix:
+        assert len(MATRIX) == 289
+        assert sum(r["status"] == "MATCH" for r in MATRIX) == 288
+        assert sum(r["status"] == "UNSUPPORTED_BY_COMPARISON" for r in MATRIX) == 1
+        out = Path(staged_matrix)
         with open(out, "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=["fixture", "layer", "status", "reason", "detail"], lineterminator="\n")
             w.writeheader()

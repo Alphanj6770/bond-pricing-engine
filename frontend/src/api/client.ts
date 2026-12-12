@@ -10,7 +10,7 @@ import type {
   OracleMatrixRow,
   PriceResponseRow,
   RiskApiResponse,
-  VerifyCheck,
+  VerifyReport,
 } from "@/types/bondforge";
 
 export class BondforgeApiError extends Error {
@@ -25,7 +25,10 @@ export class BondforgeApiError extends Error {
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  return readJson<T>(await fetch(url, init));
+}
+
+async function readJson<T>(res: Response): Promise<T> {
   const text = await res.text();
   let parsed: unknown;
   try {
@@ -45,7 +48,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 export async function checkApiHealth(): Promise<boolean> {
   try {
     const res = await fetch("/api/health");
-    return res.ok;
+    return res.ok && (await res.json())?.status === "ok";
   } catch {
     return false;
   }
@@ -59,26 +62,21 @@ export async function loadSampleSession(): Promise<LoadSessionResponse> {
   });
 }
 
-/**
- * Upload raw file strings via multipart/form-data so decimal strings and JSON literals
- * reach bondforge.io verbatim without browser JSON.parse -> float coercion.
- */
-export async function loadCustomSessionRaw(payload: {
-  bondsText: string;
-  calendarsText: string;
-  marketText: string;
-  demandCsv?: string | null;
-}): Promise<LoadSessionResponse> {
+export interface SessionUpload {
+  bonds: Blob;
+  calendars: Blob;
+  market: Blob;
+  demand?: Blob | null;
+}
+
+// Preserve the file bytes, including exact number tokens and invalid UTF-8 for server validation.
+export async function loadCustomSessionRaw(payload: SessionUpload): Promise<LoadSessionResponse> {
   const form = new FormData();
-  form.append("bonds", new Blob([payload.bondsText], { type: "application/json" }), "bonds.json");
-  form.append(
-    "calendars",
-    new Blob([payload.calendarsText], { type: "application/json" }),
-    "calendars.json"
-  );
-  form.append("market", new Blob([payload.marketText], { type: "application/json" }), "market.json");
-  if (payload.demandCsv) {
-    form.append("demand", new Blob([payload.demandCsv], { type: "text/csv" }), "demand.csv");
+  form.append("bonds", payload.bonds, "bonds.json");
+  form.append("calendars", payload.calendars, "calendars.json");
+  form.append("market", payload.market, "market.json");
+  if (payload.demand) {
+    form.append("demand", payload.demand, "demand.csv");
   }
   return requestJson<LoadSessionResponse>("/api/load", {
     method: "POST",
@@ -140,8 +138,8 @@ export async function fetchRisk(params: {
 export async function fetchVerify(
   session: string,
   settlementDate?: string | null
-): Promise<VerifyCheck[]> {
-  return requestJson<VerifyCheck[]>("/api/verify", {
+): Promise<VerifyReport> {
+  return requestJson<VerifyReport>("/api/verify", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -179,7 +177,7 @@ export async function fetchMontecarloResult(): Promise<MonteCarloRow[]> {
 
 export async function fetchOracleMatrixCsv(): Promise<OracleMatrixRow[]> {
   const res = await fetch("/api/results/oracle_matrix");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) return readJson<never>(res);
   const text = await res.text();
   const rows: string[][] = [];
   let row: string[] = [];

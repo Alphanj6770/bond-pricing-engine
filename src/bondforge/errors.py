@@ -49,6 +49,10 @@ class SolverError(BondforgeError):
     """A root-finder could not bracket or converge."""
 
 
+class YieldOutOfDomainError(SolverError):
+    """The target price needs a yield outside the supported domain: a typed, expected refusal rather than a failure."""
+
+
 class IdentificationError(BondforgeError):
     """A statistical model is not identified by the supplied data."""
 

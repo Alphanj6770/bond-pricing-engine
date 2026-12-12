@@ -10,7 +10,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = ["numpy", "scipy"]
 
 [project.optional-dependencies]
-dev = ["hatchling", "editables", "pytest", "hypothesis", "QuantLib", "ruff", "mypy"]
+dev = ["hatchling", "editables", "pytest", "hypothesis", "QuantLib", "ruff", "mypy", "coverage"]
 
 [project.scripts]
 bondforge = "bondforge.cli:main"
@@ -39,3 +39,13 @@ plugins = []
 [[tool.mypy.overrides]]
 module = ["scipy.*", "QuantLib.*"]
 ignore_missing_imports = true
+
+[tool.coverage.run]
+branch = true
+source = ["src/bondforge"]
+omit = ["src/bondforge/bench.py", "src/bondforge/synth_portfolio.py"]  # benchmark scaffolding, exercised by `make benchmark`
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_also = ["pragma: no cover", "if __name__ == .__main__.:"]

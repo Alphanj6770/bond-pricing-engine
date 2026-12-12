@@ -12,8 +12,20 @@ from bondforge.market.curve import CompiledCurve
 from bondforge.models import MAX_TOTAL_SHIFT
 
 
-def check_compatible(rb: ResolvedBond, curve: CompiledCurve, shift: float) -> None:
+def check_compatible(
+    rb: ResolvedBond, curve: CompiledCurve, shift: float, *, allow_curve_substitution: bool = False
+) -> None:
+    """Shared by every engine. A bond is priced on the curve it names (`spec.curve_id`); passing a different curve is
+    an error unless the caller says so explicitly (`allow_curve_substitution=True`, e.g. "what if this corporate bond
+    were discounted on the sovereign curve"). Scenario curves keep their identity, so shocks never need the override."""
     spec = rb.contract.spec
+    if curve.curve_id != spec.curve_id and not allow_curve_substitution:
+        raise CurveDomainError(
+            f"bond names curve {spec.curve_id!r} but was given curve {curve.curve_id!r}; "
+            "pass allow_curve_substitution=True to price on a different curve deliberately",
+            bond_id=spec.bond_id,
+            field="curve_id",
+        )
     if curve.currency != spec.currency:
         raise CurveDomainError(
             f"bond currency {spec.currency} != curve {curve.curve_id} currency {curve.currency}",

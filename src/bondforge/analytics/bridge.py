@@ -38,7 +38,12 @@ def finite_shock_demand(beta: float, clean_old: float, clean_new: float) -> dict
         raise NumericalError(
             f"clean prices must be positive for the log-price demand response (old {clean_old:.6g}, new {clean_new:.6g})"
         )
-    frac = math.expm1(beta * math.log(clean_new / clean_old))
+    try:
+        frac = math.expm1(beta * math.log(clean_new / clean_old))
+    except (OverflowError, ValueError, ZeroDivisionError) as e:
+        raise NumericalError("demand response is not representable in float64 for this price change") from e
+    if not (math.isfinite(frac) and math.isfinite(1.0 + frac) and math.isfinite(100.0 * frac)):
+        raise NumericalError("demand response is not finite in float64 for this price change")
     return {"demand_ratio": 1.0 + frac, "demand_change_pct": 100.0 * frac}
 
 

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "snapshot_id": "test-one-year",
+  "valuation_date": "2027-01-01",
+  "curves": [
+    {
+      "curve_id": "C",
+      "currency": "INR",
+      "curve_day_count": "ACT_365F",
+      "quote_type": "DISCOUNT_FACTOR",
+      "interpolation": "LOG_LINEAR_DF",
+      "extrapolation": "ERROR",
+      "nodes": [{ "date": "2028-01-01", "value": "0.95" }]
+    }
+  ]
+}

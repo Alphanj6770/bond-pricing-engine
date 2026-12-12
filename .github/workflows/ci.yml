@@ -9,6 +9,85 @@ jobs:
       - run: docker run --rm bondforge:ci python -m pytest -m "not oracle"
       - run: docker run --rm bondforge:ci python -m pytest -m oracle
       - run: docker run --rm bondforge:ci python -m pytest -q api/test_endpoints.py
+  cold-run:
+    # The assignment's mandatory gate on a fresh runner: the exact documented `make run` (clean build + offline demo) under
+    # 180 s, then a mounted custom-input pricing run on the SAME image. Exit codes and fresh artifacts are both checked.
+    runs-on: ubuntu-latest
+    env:
+      RUN_LABEL: ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Provenance (tested commit, worktree, platform, lockfile, cache)
+        run: |
+          set -eu
+          mkdir -p evidence
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "worktree_state=$(test -z "$(git status --porcelain)" && echo clean || echo dirty)"
+            echo "arch=$(uname -m)"
+            echo "cpus=$(nproc)"
+            echo "mem_mb=$(free -m | awk '/Mem:/ {print $2}')"
+            echo "lockfile_sha256=$(sha256sum requirements.lock | cut -d' ' -f1)"
+            echo "docker_server=$(docker version --format '{{.Server.Version}}')"
+            echo "cache_condition=fresh hosted runner; images present before build: $(docker images -q | sort -u | wc -l)"
+          } | tee evidence/provenance.txt
+      - name: make run (the documented command), 180 s limit, build included
+        run: |
+          set +e
+          start=$(date +%s.%N)
+          timeout 180s make run > evidence/demo.log 2>&1
+          code=$?
+          end=$(date +%s.%N)
+          cat evidence/demo.log
+          {
+            echo "demo_exit_status=$code"
+            echo "demo_build_plus_run_seconds=$(python3 -c "print(round($end - $start, 2))")"
+            echo "image_id=$(docker image inspect bondforge:latest --format '{{.Id}}' 2>/dev/null || echo none)"
+            echo "image_platform=$(docker image inspect bondforge:latest --format '{{.Os}}/{{.Architecture}}' 2>/dev/null || echo none)"
+          } | tee -a evidence/provenance.txt
+          exit $code
+      - name: Demo artifacts are fresh and complete (25 rows, 21 priced, 4 expected rejections, verifier PASS)
+        run: |
+          set -eu
+          test "$(ls -d runs/demo-* | wc -l)" -eq 1
+          # run the checker INSIDE the image so the verifier's required-check policy comes from the production code
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            --mount "type=bind,source=$PWD/runs,target=/runs,readonly" \
+            --mount "type=bind,source=$PWD/evidence,target=/evidence,readonly" \
+            bondforge:latest python scripts/check_run_artifacts.py demo "/runs/$(basename "$(ls -d runs/demo-*)")" --log /evidence/demo.log
+      - name: Mounted custom input on the same image (read-only input, fresh output, --network none)
+        run: |
+          before=$(docker image inspect bondforge:latest --format '{{.Id}}')
+          start=$(date +%s.%N)
+          set +e
+          make evaluate > evidence/evaluate.log 2>&1
+          code=$?
+          set -e
+          end=$(date +%s.%N)
+          cat evidence/evaluate.log
+          after=$(docker image inspect bondforge:latest --format '{{.Id}}')
+          {
+            echo "evaluate_exit_status=$code"
+            echo "evaluate_seconds=$(python3 -c "print(round($end - $start, 2))")"
+            echo "evaluate_reused_image=$(test "$before" = "$after" && echo yes || echo no)"
+          } | tee -a evidence/provenance.txt
+          test "$before" = "$after"   # the mounted-input test must run on the SAME image that make run built
+          test $code -eq 0
+          test "$(ls -d runs/evaluate-* | wc -l)" -eq 1
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            --mount "type=bind,source=$PWD/runs,target=/runs,readonly" \
+            bondforge:latest python scripts/check_run_artifacts.py custom "/runs/$(basename "$(ls -d runs/evaluate-*)")"
+      - name: Stop only the containers this job started
+        if: always()
+        run: docker ps -q --filter "label=bondforge.run=$RUN_LABEL" | xargs -r docker kill
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cold-run-evidence
+          if-no-files-found: warn
+          path: |
+            evidence/
+            runs/
   frontend:
     runs-on: ubuntu-latest
     defaults:

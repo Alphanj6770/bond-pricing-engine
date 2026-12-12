@@ -23,6 +23,7 @@ COPY sample_data ./sample_data
 COPY api ./api
 COPY tests ./tests
 COPY benchmarks ./benchmarks
+COPY scripts ./scripts
 RUN mkdir -p results
 
 CMD ["python", "-m", "bondforge", "demo"]

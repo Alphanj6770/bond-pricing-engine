@@ -49,9 +49,14 @@ class RefResult:
 
 
 def price_reference(
-    rb: ResolvedBond, curve: CompiledCurve, shift: Fraction = Fraction(0), prec: int = DEFAULT_PRECISION
+    rb: ResolvedBond,
+    curve: CompiledCurve,
+    shift: Fraction = Fraction(0),
+    prec: int = DEFAULT_PRECISION,
+    *,
+    allow_curve_substitution: bool = False,
 ) -> RefResult:
-    check_compatible(rb, curve, float(shift))
+    check_compatible(rb, curve, float(shift), allow_curve_substitution=allow_curve_substitution)
     with localcontext(decimal_context(prec)):
         days = curve.node_days
         logs: list[Decimal] = [Decimal(0)]

@@ -47,7 +47,7 @@ def test_demo_runs_end_to_end_and_outputs_are_finite_json(tmp_path, capsys):
     assert len(prices) == 25 and sum(p["status"] == "OK" for p in prices) == 21
     assert [p["bond_id"] for p in prices][:3] == ["CORP-2029-001", "CORP-ANN-ISDA", "CORP-QTR-A360"]  # input order
     out = capsys.readouterr().out
-    assert "4 rejected as expected, 0 unexpected failures" in out
+    assert "4 rejected exactly as expected" in out and "unexpected failures: 0" in out
     assert "FAIL" not in out
 
 

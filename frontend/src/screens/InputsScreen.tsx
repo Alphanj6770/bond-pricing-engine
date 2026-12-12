@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import type { SessionUpload } from "@/api/client";
 import { FileUp, Play } from "lucide-react";
 import {
   Alert,
@@ -28,27 +29,17 @@ export function FileDropZone({
   accept,
   fileName,
   statusText,
-  onFileText,
+  onFile,
 }: {
   label: string;
   required?: boolean;
   accept: string;
   fileName: string | null;
   statusText: string | null;
-  onFileText: (name: string, text: string) => void;
+  onFile: (file: File) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
-
-  const readFile = (f: File) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        onFileText(f.name, reader.result);
-      }
-    };
-    reader.readAsText(f);
-  };
 
   return (
     <div
@@ -61,7 +52,7 @@ export function FileDropZone({
         e.preventDefault();
         setDragOver(false);
         const f = e.dataTransfer.files?.[0];
-        if (f) readFile(f);
+        if (f) onFile(f);
       }}
       onClick={() => inputRef.current?.click()}
       className={cn(
@@ -76,7 +67,7 @@ export function FileDropZone({
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) readFile(f);
+          if (f) onFile(f);
         }}
       />
       <div className="text-xs font-semibold flex items-center gap-1.5">
@@ -94,13 +85,15 @@ export function FileDropZone({
 
 export function LoadSampleButton({
   loading,
+  disabled,
   onClick,
 }: {
   loading?: boolean;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   return (
-    <Button variant="primary" onClick={onClick} disabled={loading}>
+    <Button variant="primary" onClick={onClick} disabled={disabled || loading}>
       <Play className="h-3.5 w-3.5" />
       <span>{loading ? "Loading sample data..." : "Load sample data"}</span>
     </Button>
@@ -164,6 +157,7 @@ export function ParseErrorList({ failures }: { failures: ParseFailure[] }) {
 
 export function InputsScreen({
   apiConnected,
+  bundled,
   sessionInfo,
   loading,
   error,
@@ -172,39 +166,31 @@ export function InputsScreen({
   onGoPortfolio,
 }: {
   apiConnected: boolean;
+  bundled: boolean;
   sessionInfo: LoadSessionResponse | null;
   loading: boolean;
   error: ApiError | Error | null;
   onLoadSample: () => void;
-  onLoadCustom: (payload: {
-    bondsText: string;
-    calendarsText: string;
-    marketText: string;
-    demandCsv?: string | null;
-  }) => void;
+  onLoadCustom: (payload: SessionUpload) => void;
   onGoPortfolio: () => void;
 }) {
-  const [bondsText, setBondsText] = useState<string | null>(null);
-  const [bondsName, setBondsName] = useState<string | null>(null);
-  const [calsText, setCalsText] = useState<string | null>(null);
-  const [calsName, setCalsName] = useState<string | null>(null);
-  const [marketText, setMarketText] = useState<string | null>(null);
-  const [marketName, setMarketName] = useState<string | null>(null);
-  const [demandText, setDemandText] = useState<string | null>(null);
-  const [demandName, setDemandName] = useState<string | null>(null);
+  const [bondsFile, setBondsFile] = useState<File | null>(null);
+  const [calendarsFile, setCalendarsFile] = useState<File | null>(null);
+  const [marketFile, setMarketFile] = useState<File | null>(null);
+  const [demandFile, setDemandFile] = useState<File | null>(null);
   const [localParseErr, setLocalParseErr] = useState<string | null>(null);
 
   const handleUploadSubmit = () => {
     setLocalParseErr(null);
-    if (!bondsText || !calsText || !marketText) {
+    if (!bondsFile || !calendarsFile || !marketFile) {
       setLocalParseErr("Provide bonds.json, calendars.json, and market.json.");
       return;
     }
     onLoadCustom({
-      bondsText,
-      calendarsText: calsText,
-      marketText,
-      demandCsv: demandText,
+      bonds: bondsFile,
+      calendars: calendarsFile,
+      market: marketFile,
+      demand: demandFile,
     });
   };
 
@@ -222,10 +208,9 @@ export function InputsScreen({
             ),
           };
     onLoadCustom({
-      bondsText: JSON.stringify(bonds),
-      calendarsText: JSON.stringify(STATIC_SAMPLE_CALENDARS),
-      marketText: JSON.stringify(STATIC_SAMPLE_MARKET),
-      demandCsv: null,
+      bonds: new Blob([JSON.stringify(bonds)], { type: "application/json" }),
+      calendars: new Blob([JSON.stringify(STATIC_SAMPLE_CALENDARS)], { type: "application/json" }),
+      market: new Blob([JSON.stringify(STATIC_SAMPLE_MARKET)], { type: "application/json" }),
     });
   };
 
@@ -239,7 +224,7 @@ export function InputsScreen({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <LoadSampleButton loading={loading} onClick={onLoadSample} />
+          <LoadSampleButton loading={loading} disabled={!apiConnected} onClick={onLoadSample} />
           {sessionInfo && (
             <Button variant="secondary" onClick={onGoPortfolio}>
               Open Portfolio Table
@@ -251,7 +236,7 @@ export function InputsScreen({
       {!apiConnected && (
         <Alert variant="warn">
           <AlertDescription className="mt-0 text-text">
-            API server is offline — viewing static <span className="font-mono">results/</span> mock data.
+            {bundled ? "Sample results (bundled, not live)." : "The API is unavailable."}
             Start the API wrapper (<span className="font-mono">.venv/bin/python -m api</span>) to compile custom uploads live.
           </AlertDescription>
         </Alert>
@@ -265,44 +250,32 @@ export function InputsScreen({
           label="bonds.json"
           required
           accept=".json,application/json"
-          fileName={bondsName}
-          statusText={bondsText ? `${bondsText.length.toLocaleString()} bytes` : null}
-          onFileText={(name, txt) => {
-            setBondsName(name);
-            setBondsText(txt);
-          }}
+          fileName={bondsFile?.name ?? null}
+          statusText={bondsFile ? `${bondsFile.size.toLocaleString()} bytes` : null}
+          onFile={setBondsFile}
         />
         <FileDropZone
           label="calendars.json"
           required
           accept=".json,application/json"
-          fileName={calsName}
-          statusText={calsText ? `${calsText.length.toLocaleString()} bytes` : null}
-          onFileText={(name, txt) => {
-            setCalsName(name);
-            setCalsText(txt);
-          }}
+          fileName={calendarsFile?.name ?? null}
+          statusText={calendarsFile ? `${calendarsFile.size.toLocaleString()} bytes` : null}
+          onFile={setCalendarsFile}
         />
         <FileDropZone
           label="market.json"
           required
           accept=".json,application/json"
-          fileName={marketName}
-          statusText={marketText ? `${marketText.length.toLocaleString()} bytes` : null}
-          onFileText={(name, txt) => {
-            setMarketName(name);
-            setMarketText(txt);
-          }}
+          fileName={marketFile?.name ?? null}
+          statusText={marketFile ? `${marketFile.size.toLocaleString()} bytes` : null}
+          onFile={setMarketFile}
         />
         <FileDropZone
           label="demand.csv"
           accept=".csv,text/csv"
-          fileName={demandName}
-          statusText={demandText ? `${demandText.length.toLocaleString()} bytes` : "Optional"}
-          onFileText={(name, txt) => {
-            setDemandName(name);
-            setDemandText(txt);
-          }}
+          fileName={demandFile?.name ?? null}
+          statusText={demandFile ? `${demandFile.size.toLocaleString()} bytes` : "Optional"}
+          onFile={setDemandFile}
         />
       </div>
 
@@ -310,7 +283,7 @@ export function InputsScreen({
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="primary"
-            disabled={!apiConnected || loading || !bondsText || !calsText || !marketText}
+            disabled={!apiConnected || loading || !bondsFile || !calendarsFile || !marketFile}
             onClick={handleUploadSubmit}
           >
             Compile &amp; Load Uploaded Files

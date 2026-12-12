@@ -9,6 +9,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 from api.server import BondforgeHandler
 
@@ -145,6 +146,61 @@ class EndpointTests(unittest.TestCase):
         self.assertIn("field", err)
         self.assertIn("bond_id", err)
 
+    def test_02c_multipart_preserves_invalid_json_bytes(self) -> None:
+        boundary = "----bondforgeRawBoundary"
+        valid_prefix = b'{"schema_version":1,"bonds":[]'
+        invalid_files = (
+            (valid_prefix + b',"bonds":[]}', "duplicate"),
+            (valid_prefix + b',"note":"\xff"}', "UTF-8"),
+        )
+        for bonds, message in invalid_files:
+            with self.subTest(message=message):
+                fields = {
+                    "bonds": bonds,
+                    "calendars": (SAMPLE / "calendars.json").read_bytes(),
+                    "market": (SAMPLE / "market.json").read_bytes(),
+                }
+                raw = b"".join(
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
+                    + value + b"\r\n"
+                    for name, value in fields.items()
+                ) + f"--{boundary}--\r\n".encode()
+                status, error = self._req(
+                    "POST",
+                    "/api/load",
+                    raw_bytes=raw,
+                    headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+                )
+                self.assertEqual(status, 422)
+                assert isinstance(error, dict)
+                self.assertEqual(error["error_type"], "ValidationError")
+                self.assertIn(message, error["message"])
+
+    def test_api_bounds_portfolios_and_scenario_work(self) -> None:
+        with patch("api.server.MAX_SESSION_BONDS", 24):
+            status, error = self._req("POST", "/api/load", {"sample": True})
+        self.assertEqual(status, 422)
+        assert isinstance(error, dict)
+        self.assertEqual(error["field"], "bonds")
+        self.assertEqual(error["error_type"], "ValidationError")
+
+        _, session = self._req("POST", "/api/load", {"sample": True})
+        assert isinstance(session, dict)
+        for path in ("/api/price", "/api/risk"):
+            with self.subTest(path=path), patch("api.server.MAX_SCENARIO_ROWS", 25):
+                status, error = self._req(
+                    "POST", path, {"session": session["session_id"], "shifts_bp": [0, 1]}
+                )
+                self.assertEqual(status, 422)
+                assert isinstance(error, dict)
+                self.assertEqual(error["field"], "shifts_bp")
+                self.assertEqual(error["error_type"], "ValidationError")
+
+        status, error = self._req("POST", "/api/verify", {"session": ["not-a-session"]})
+        self.assertEqual(status, 422)
+        assert isinstance(error, dict)
+        self.assertEqual(error["field"], "session")
+
     def test_03_price_engines_multishift_and_errors(self) -> None:
         _, load_res = self._req("POST", "/api/load", {"sample": True})
         assert isinstance(load_res, dict)
@@ -246,8 +302,9 @@ class EndpointTests(unittest.TestCase):
 
         st, vf = self._req("POST", "/api/verify", {"session": sid, "settlement_date": settle})
         self.assertEqual(st, 200)
-        assert isinstance(vf, list)
-        self.assertTrue(all(c["status"] == "PASS" for c in vf))
+        assert isinstance(vf, dict)
+        self.assertEqual(vf["outcome"], "PASS")
+        self.assertTrue(all(c["status"] == "PASS" for c in vf["checks"]))
 
         st, el = self._req(
             "POST",
@@ -305,8 +362,16 @@ class EndpointTests(unittest.TestCase):
         assert isinstance(bad_l, dict)
         st, bad_vf = self._req("POST", "/api/verify", {"session": bad_l["session_id"]})
         self.assertEqual(st, 200)
-        assert isinstance(bad_vf, list)
-        self.assertTrue(any(c["status"] == "FAIL" for c in bad_vf))
+        assert isinstance(bad_vf, dict)
+        self.assertEqual(bad_vf["outcome"], "FAIL")
+        self.assertTrue(any(c["status"] == "FAIL" for c in bad_vf["checks"]))
+
+        # Empty portfolio: HTTP 200 but the outcome is INCOMPLETE, never PASS
+        st, empty_vf = self._req("POST", "/api/verify", {"session": empty_l["session_id"]})
+        self.assertEqual(st, 200)
+        assert isinstance(empty_vf, dict)
+        self.assertEqual(empty_vf["outcome"], "INCOMPLETE")
+        self.assertEqual(empty_vf["pass"], 0)
 
 
 if __name__ == "__main__":

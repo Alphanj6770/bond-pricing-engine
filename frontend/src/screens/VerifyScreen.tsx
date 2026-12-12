@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { CheckCircle2, ExternalLink, RefreshCw, XCircle } from "lucide-react";
+import { useState } from "react";
+import { AlertCircle, CheckCircle2, ExternalLink, RefreshCw, XCircle } from "lucide-react";
 import { StatusChip } from "@/components/StatusChip";
 import { EmptyState, ErrorState, LoadingSkeleton } from "@/components/StateViews";
 import {
@@ -17,7 +17,7 @@ import {
   Progress,
   Switch,
 } from "@/components/ui";
-import type { ApiError, VerifyCheck } from "@/types/bondforge";
+import type { ApiError, VerifyCheck, VerifyReport } from "@/types/bondforge";
 
 export function CheckRow({ check }: { check: VerifyCheck }) {
   return (
@@ -57,14 +57,21 @@ export function VerifyList({ checks }: { checks: VerifyCheck[] }) {
   );
 }
 
+export function verificationOutcome(report: VerifyReport): VerifyReport["outcome"] {
+  if (report.outcome === "FAIL") return "FAIL";
+  return report.checks.length > 0 ? report.outcome : "INCOMPLETE";
+}
+
 export function VerifyScreen({
-  checks,
+  report,
+  bundled,
   loading,
   error,
   onRefresh,
   onOpenOracle,
 }: {
-  checks: VerifyCheck[];
+  report: VerifyReport | null;
+  bundled?: boolean;
   loading?: boolean;
   error?: ApiError | Error | null;
   onRefresh?: () => void;
@@ -72,23 +79,12 @@ export function VerifyScreen({
 }) {
   const [nonPassOnly, setNonPassOnly] = useState(false);
 
-  const counts = useMemo(() => {
-    let pass = 0;
-    let fail = 0;
-    let notRun = 0;
-    for (const c of checks) {
-      if (c.status === "PASS") pass++;
-      else if (c.status === "FAIL") fail++;
-      else notRun++;
-    }
-    const pct = checks.length > 0 ? (pass / checks.length) * 100 : 0;
-    return { pass, fail, notRun, pct };
-  }, [checks]);
-
-  const visibleChecks = useMemo(
-    () => (nonPassOnly ? checks.filter((c) => c.status !== "PASS") : checks),
-    [checks, nonPassOnly]
-  );
+  const checks = report?.checks ?? [];
+  const visibleChecks = nonPassOnly ? checks.filter((c) => c.status !== "PASS") : checks;
+  const outcome = report && verificationOutcome(report);
+  const variant = outcome === "PASS" ? "ok" : outcome === "FAIL" ? "bad" : "warn";
+  const OutcomeIcon = outcome === "PASS" ? CheckCircle2 : outcome === "FAIL" ? XCircle : AlertCircle;
+  const passRate = report && checks.length > 0 ? (report.pass / checks.length) * 100 : 0;
 
   return (
     <div className="space-y-4">
@@ -119,66 +115,57 @@ export function VerifyScreen({
         </div>
       </div>
 
-      {error && <ErrorState error={error} />}
+      {bundled && <p className="text-xs text-muted">Sample verification (bundled, not live).</p>}
 
-      {loading && checks.length === 0 ? (
+      {error ? <ErrorState error={error} /> : loading && !report ? (
         <LoadingSkeleton rows={5} />
-      ) : checks.length === 0 ? (
+      ) : !report ? (
         <EmptyState
           title="No verification checks run yet"
-          description="Load a portfolio session or use static mock results to inspect runtime invariants."
+          description="Load a portfolio session to inspect runtime invariants."
         />
       ) : (
         <>
-          <Alert variant={counts.fail > 0 ? "bad" : "ok"}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                {counts.fail > 0 ? (
-                  <XCircle className="h-5 w-5 shrink-0" style={{ color: "var(--bad)" }} />
-                ) : (
-                  <CheckCircle2 className="h-5 w-5 shrink-0" style={{ color: "var(--ok)" }} />
-                )}
-                <div>
-                  <AlertTitle>
-                    {counts.fail > 0
-                      ? `${counts.fail} check(s) FAILED — green verification blocked`
-                      : `All executed checks PASSED (${counts.pass} PASS, ${counts.notRun} NOT_RUN)`}
-                  </AlertTitle>
-                  <AlertDescription>
-                    Failures stay red and block the green status banner per verification policy.
-                  </AlertDescription>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="ok">{counts.pass} PASS</Badge>
-                <Badge variant="bad">{counts.fail} FAIL</Badge>
-                <Badge variant="warn">{counts.notRun} NOT_RUN</Badge>
+          <Alert variant={variant}>
+            <div className="flex items-start gap-2.5">
+              <OutcomeIcon className="h-5 w-5 shrink-0" style={{ color: `var(--${variant})` }} />
+              <div>
+                <AlertTitle>Verification {outcome}</AlertTitle>
+                <AlertDescription>
+                  {outcome === "INCOMPLETE" && (
+                    <div>
+                      {report.pass === 0 || checks.length === 0
+                        ? "Nothing verified."
+                        : "Required checks did not pass."}
+                      {report.mandatory_not_passed.length > 0 &&
+                        ` Missing PASS: ${report.mandatory_not_passed.join(", ")}.`}
+                    </div>
+                  )}
+                  <div>{report.scope.note}</div>
+                </AlertDescription>
               </div>
             </div>
           </Alert>
 
           <Card>
             <CardContent className="p-3 space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-muted">Invariant Pass Rate</span>
-                <span className="font-mono font-semibold">
-                  {counts.pass} / {checks.length} ({counts.pct.toFixed(0)}%)
+                <span className="font-mono">
+                  {report.pass} PASS · {report.fail} FAIL · {report.not_run} NOT_RUN
                 </span>
               </div>
-              <Progress
-                value={counts.pct}
-                color={counts.fail > 0 ? "var(--bad)" : "var(--ok)"}
-              />
+              <Progress value={passRate} color={`var(--${variant})`} />
             </CardContent>
           </Card>
 
-          {visibleChecks.length === 0 ? (
-            <EmptyState
-              title="0 failing or skipped checks"
-              description="All verification checks passed on the active portfolio."
-            />
-          ) : (
+          {visibleChecks.length > 0 ? (
             <VerifyList checks={visibleChecks} />
+          ) : (
+            <EmptyState
+              title={checks.length === 0 ? "No checks returned" : "No failing or skipped check rows"}
+              description="The verification outcome is shown above."
+            />
           )}
 
           <Card>

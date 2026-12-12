@@ -22,7 +22,7 @@ import type {
   PriceResponseRow,
   RiskRow,
   ScenarioRow,
-  VerifyCheck,
+  VerifyReport,
 } from "@/types/bondforge";
 
 function parseCsv(text: string): Record<string, string>[] {
@@ -74,7 +74,7 @@ function parseCsv(text: string): Record<string, string>[] {
 }
 
 export const STATIC_PRICES: PriceResponseRow[] = pricesRaw as PriceResponseRow[];
-export const STATIC_VERIFY: VerifyCheck[] = verifyRaw as VerifyCheck[];
+export const STATIC_VERIFY = verifyRaw as VerifyReport;
 export const STATIC_ELASTICITY: ElasticityReport =
   elasticityRaw as unknown as ElasticityReport;
 export const STATIC_BENCHMARK: BenchmarkJson = benchmarkRaw as BenchmarkJson;

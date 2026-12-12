@@ -56,6 +56,14 @@ class Dataset:
 
 
 def load_demand_csv(path: str | Path, controls: tuple[str, ...] = ()) -> Dataset:
+    """Typed errors for an unreadable, non-UTF-8 or malformed file (never a bare OSError/UnicodeDecodeError)."""
+    try:
+        return _load_demand_csv(path, controls)
+    except (OSError, UnicodeDecodeError, csv.Error) as e:
+        raise ValidationError(f"cannot read demand file {path}: {getattr(e, 'strerror', None) or e}") from e
+
+
+def _load_demand_csv(path: str | Path, controls: tuple[str, ...] = ()) -> Dataset:
     with open(path, newline="", encoding="utf-8") as fh:
         reader = csv.DictReader(fh)
         cols = tuple(reader.fieldnames or ())

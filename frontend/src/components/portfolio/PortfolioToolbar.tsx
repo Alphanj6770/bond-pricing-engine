@@ -35,11 +35,13 @@ function downloadBlob(content: string, filename: string, mime: string) {
 
 export function PortfolioToolbar<T>({
   table,
+  bundled,
   visibleRows,
   hasSorting,
   onResetSorting,
 }: {
   table: ReactTable<T>;
+  bundled?: boolean;
   visibleRows: PriceResponseRow[];
   hasSorting: boolean;
   onResetSorting: () => void;
@@ -117,7 +119,7 @@ export function PortfolioToolbar<T>({
   return (
     <Card>
       <CardContent className="p-3 flex flex-wrap items-center justify-between gap-3">
-        <ShiftSlider value={shiftBp} onChange={setShiftBp} />
+        {!bundled && <ShiftSlider value={shiftBp} onChange={setShiftBp} />}
         <div className="flex flex-wrap items-center gap-2">
           <ToggleGroup
             type="single"
@@ -142,7 +144,7 @@ export function PortfolioToolbar<T>({
 
           <Popover open={settleOpen} onOpenChange={setSettleOpen}>
             <PopoverTrigger asChild>
-              <Button size="sm" variant={settlementDate ? "primary" : "secondary"}>
+              <Button size="sm" disabled={bundled} variant={settlementDate ? "primary" : "secondary"}>
                 <Calendar className="h-3.5 w-3.5" />
                 <span>{settlementDate ? `Settle: ${settlementDate}` : "Settle Override"}</span>
               </Button>
