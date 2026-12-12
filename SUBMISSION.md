@@ -2,7 +2,7 @@
 **Candidate Name:** Nigam Jee
 **Institution & Roll Identifier:** IIT Delhi 2023MT10985
 **GitHub Repository Link:** https://github.com/Alphanj6770/bond-pricing-engine
-**Target Commit Hash:** `b77e304fcf44fddb9e510979aa9bffe464aa808f` (validated implementation). The external submission supplies the frozen report commit.
+**Target Commit Hash:** `41276a53bf2a7462bf333eefeb6d62c779919595` (validated implementation). The external submission supplies the frozen report commit.
 
 ## 1. Problem Definition
 Build a deterministic, high-throughput fixed-income pricer: term sheet plus market snapshot to dated cash flows, accrued interest, clean/dirty price and rate risk, with explicit day-count, stub, calendar and settlement conventions. Separately estimate price elasticity of demand with honest uncertainty. Correctness over breadth: unsupported contracts are rejected, never approximated.
