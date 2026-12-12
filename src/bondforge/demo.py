@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 
-from bondforge.analytics.bridge import demand_bridge, finite_shock_demand
+from bondforge.analytics.bridge import demand_bridge, finite_shock_demand, finite_shock_demand_interval
 from bondforge.analytics.curve_risk import curve_risk
 from bondforge.analytics.yield_risk import ytm_from_clean_price
 from bondforge.contract.settlement import ResolvedBond
@@ -125,6 +125,7 @@ def elasticity_report(
                             "curve_shock_bp": bp,
                             "clean_price_per_100": shocked.clean_per_100,
                             **fs,
+                            **finite_shock_demand_interval(res.ci_95, p.clean, shocked.clean),
                         }
                         if warning := price_range_warning(res, bid, shocked.clean_per_100):
                             shock["warning"] = warning

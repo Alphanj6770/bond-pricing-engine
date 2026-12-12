@@ -65,6 +65,13 @@ def build_parser() -> argparse.ArgumentParser:
     from bondforge.evaluate import add_arguments as _evaluate_arguments
 
     _evaluate_arguments(ea)
+    bs = sub.add_parser(
+        "bootstrap", help="build a discount curve from deposits / discount factors / zero rates / par-coupon quotes"
+    )
+    bs.add_argument("--quotes", required=True, help="JSON file of instruments (see examples/valid/bootstrap)")
+    bs.add_argument("--market-out", required=True, help="market.json-compatible snapshot holding the curve")
+    bs.add_argument("--report", help="also write the bootstrap report (nodes, residuals, provenance)")
+    bs.add_argument("--snapshot-id", default="bootstrapped")
     ex = sub.add_parser("explain", help="hand-trace one bond")
     _inputs(ex)
     ex.add_argument("--bond-id", required=True)
@@ -130,6 +137,25 @@ def _run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         from bondforge.demand import montecarlo
 
         montecarlo.run_and_write(args.seeds, args.out)
+        return 0
+    if args.command == "bootstrap":
+        from bondforge import demo as D
+        from bondforge.io import load_json
+        from bondforge.market.bootstrap import bootstrap, parse_bootstrap_input
+
+        valuation, quote_set, meta = parse_bootstrap_input(load_json(args.quotes))
+        curve = bootstrap(valuation, quote_set, **meta)  # type: ignore[arg-type]
+        Path(args.market_out).parent.mkdir(parents=True, exist_ok=True)
+        D.dump(Path(args.market_out), curve.market_document(args.snapshot_id))
+        if args.report:
+            Path(args.report).parent.mkdir(parents=True, exist_ok=True)
+            D.dump(Path(args.report), curve.to_dict())
+        print(
+            f"bootstrapped {len(curve.nodes)} nodes for {curve.curve_id}; max repricing residual "
+            f"{curve.max_abs_residual:.1e}; wrote {args.market_out}"
+        )
+        for w in curve.warnings:
+            print(f"  warning: {w}", file=sys.stderr)
         return 0
     if args.command == "evaluate-all":
         from bondforge.evaluate import evaluate_all

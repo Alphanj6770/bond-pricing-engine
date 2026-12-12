@@ -326,6 +326,9 @@ def demand_scenarios(
             "demand_ratio": (1 + d) ** res.elasticity,
             "demand_change_pct": 100 * ((1 + d) ** res.elasticity - 1),
         }
+        ends = sorted((1 + d) ** b for b in res.ci_95)  # sorted: the order flips when the price falls (ln r < 0)
+        row["demand_ratio_ci_95"] = ends
+        row["demand_change_pct_ci_95"] = [100 * (e - 1) for e in ends]
         if warning := price_range_warning(res, bond_id, new_p):
             row["warning"] = warning
         out.append(row)

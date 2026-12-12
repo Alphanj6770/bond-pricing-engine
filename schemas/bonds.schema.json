@@ -68,9 +68,11 @@
             "enum": [
               "ACT_360",
               "ACT_365F",
+              "ACT_ACT_AFB",
               "ACT_ACT_ICMA",
               "ACT_ACT_ISDA",
-              "E30_360"
+              "E30_360",
+              "US_30_360"
             ]
           },
           "issue_date": {

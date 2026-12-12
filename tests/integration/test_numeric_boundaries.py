@@ -137,3 +137,57 @@ def test_bridge_overflow_is_a_typed_error_not_an_overflow_error(beta, old, new):
     except NumericalError:
         return
     assert all(math.isfinite(v) for v in out.values())
+
+
+# ---- end-phase E14: finite-shock uncertainty, endpoints sorted whatever the sign of ln r -------------------------------
+
+
+@pytest.mark.parametrize("old,new", [(100.0, 98.0), (100.0, 103.0), (100.0, 100.0), (7.0, 0.01)])
+def test_finite_shock_interval_is_sorted_and_contains_the_point_estimate(old, new):
+    from bondforge.analytics.bridge import finite_shock_demand, finite_shock_demand_interval
+
+    beta, ci = -1.5, (-2.2, -0.8)
+    out = finite_shock_demand_interval(ci, old, new)
+    lo, hi = out["demand_ratio_ci_95"]
+    point = finite_shock_demand(beta, old, new)["demand_ratio"]
+    assert lo <= point <= hi and lo <= hi
+    assert out["demand_change_pct_ci_95"] == pytest.approx([100 * (lo - 1), 100 * (hi - 1)])
+    assert "not a prediction interval" in out["ci_scope"]
+    r = new / old  # direct check of the monotone map in beta
+    assert lo == pytest.approx(min(r**b for b in ci), rel=1e-12) and hi == pytest.approx(
+        max(r**b for b in ci), rel=1e-12
+    )
+
+
+def test_finite_shock_interval_order_flips_with_the_sign_of_the_log_ratio():
+    from bondforge.analytics.bridge import finite_shock_demand_interval
+
+    ci = (-2.0, -1.0)
+    down = finite_shock_demand_interval(ci, 100.0, 90.0)[
+        "demand_ratio_ci_95"
+    ]  # price falls: more negative beta => more demand
+    up = finite_shock_demand_interval(ci, 100.0, 110.0)["demand_ratio_ci_95"]
+    assert down[0] == pytest.approx(0.9**-1.0) and down[1] == pytest.approx(0.9**-2.0)
+    assert up[0] == pytest.approx(1.1**-2.0) and up[1] == pytest.approx(1.1**-1.0)
+
+
+@pytest.mark.parametrize("ci", [(float("nan"), 1.0), (1.0, float("inf")), (0.0, -1.0)])
+def test_finite_shock_interval_refuses_bad_intervals(ci):
+    from bondforge.analytics.bridge import finite_shock_demand_interval
+
+    with pytest.raises(NumericalError):
+        finite_shock_demand_interval(ci, 100.0, 99.0)
+
+
+def test_scenario_rows_carry_sorted_intervals_and_a_one_bp_fraction_percent_conversion():
+    from bondforge.demand.elasticity import ElasticityResult, demand_scenarios
+
+    res = ElasticityResult(-1.5, 0.3, (-2.1, -0.9), None, None, 50, 60, {}, 4, 0.5, 5.0, 0.1, (), "x", {}, ())
+    for row in demand_scenarios(res, "B", 100.0):
+        lo, hi = row["demand_ratio_ci_95"]
+        assert lo <= row["demand_ratio"] <= hi
+    # a 1 bp rate move is 1e-4 in decimal rates: the linear bridge reports percent (x100) of d ln Q
+    from bondforge.analytics.bridge import demand_bridge
+
+    b = demand_bridge(-1.5, 101.0, 100.0, 4.0, "curve", 1.0)
+    assert b["demand_change_pct_linear"] == pytest.approx(100 * (1.5 * 4.0 * 1.01) * 1e-4)

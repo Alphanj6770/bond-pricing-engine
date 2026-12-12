@@ -10,7 +10,7 @@ dates `uniq_ord` (U) with `inverse` (M) so each date is interpolated and exponen
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
@@ -23,6 +23,7 @@ from bondforge.errors import (
     CurveDomainError,
     MaturedError,
     NumericalError,
+    ResourceLimitError,
     SettlementError,
     ValidationError,
 )
@@ -31,6 +32,9 @@ from bondforge.models import MAX_TOTAL_SHIFT, RowFailure
 
 Row = ResolvedBond | RowFailure
 DEFAULT_CHUNK_CELLS = 1 << 24  # ~16.8M float64 cells (~134 MB) per kernel temporary
+MAX_SCENARIOS = 10_000
+DEFAULT_MEMORY_BUDGET = 8 << 30  # bytes the batch kernel may allocate for ONE call (excludes the compiled portfolio)
+_F8 = 8  # bytes per float64
 
 
 def _ro(a: np.ndarray) -> np.ndarray:
@@ -221,12 +225,76 @@ def _chunks(offsets: np.ndarray, max_flows: int) -> list[tuple[int, int]]:
     return out
 
 
+def estimate_memory(
+    portfolio: CompiledPortfolio, n_scenarios: int, chunk_cells: int = DEFAULT_CHUNK_CELLS
+) -> dict[str, int]:
+    """Upper-bound bytes of the large arrays one `price_batch` call allocates (float64 each). This is an ESTIMATE of the
+    arrays named below, not a process cap: interpreter, input and compile-time memory are separate. Components:
+    result  = K x N dirty prices (kept for the caller), plus the N accrued/notional vectors;
+    curves  = the K x U log-DF exponent matrix and its exponential, for the group with the most distinct pay dates;
+    kernel  = the per-chunk K x flows PV block and its reduceat temporary (bounded by `chunk_cells`)."""
+    k, n = max(1, n_scenarios), portfolio.input_count
+    u_max = max((len(g.uniq_ord) for g in portfolio.groups), default=0)
+    flows_max = max((len(g.amounts) for g in portfolio.groups), default=0)
+    chunk = min(chunk_cells, k * max(flows_max, 1))
+    est = {
+        "result": (k * n + 2 * n) * _F8,
+        "curves": 2 * k * u_max * _F8,
+        "kernel": 2 * chunk * _F8,
+    }
+    est["total"] = sum(est.values())
+    return est
+
+
+def _check_limits(portfolio: CompiledPortfolio, k: int, chunk_cells: int, max_bytes: int | None) -> None:
+    if isinstance(chunk_cells, bool) or not isinstance(chunk_cells, int) or chunk_cells < 1:
+        raise ValidationError(f"chunk_cells must be a positive integer, got {chunk_cells!r}", field="chunk_cells")
+    if k > MAX_SCENARIOS:
+        raise ResourceLimitError(f"{k} scenarios exceeds the limit of {MAX_SCENARIOS}", field="shifts_bp")
+    if max_bytes is not None:
+        est = estimate_memory(portfolio, k, chunk_cells)
+        if est["total"] > max_bytes:
+            raise ResourceLimitError(
+                f"estimated {est['total'] / 2**30:.2f} GiB of batch arrays ({k} scenarios x {portfolio.input_count} "
+                f"bonds; result {est['result'] / 2**30:.2f}, curves {est['curves'] / 2**30:.2f}, kernel "
+                f"{est['kernel'] / 2**30:.2f}) exceeds the budget of {max_bytes / 2**30:.2f} GiB; use "
+                "iter_scenario_tiles or fewer scenarios",
+                field="shifts_bp",
+            )
+
+
+def iter_scenario_tiles(
+    portfolio: CompiledPortfolio,
+    market: CompiledMarket,
+    shifts_bp: Sequence[float],
+    *,
+    tile: int = 64,
+    chunk_cells: int = DEFAULT_CHUNK_CELLS,
+    max_bytes: int | None = DEFAULT_MEMORY_BUDGET,
+) -> Iterator[tuple[int, BatchResult]]:
+    """Stream a large scenario set: yields (first scenario index, BatchResult for that tile) in order. Only one tile's
+    K x N matrix and K x U exponent arrays are alive at a time, so peak memory depends on `tile`, not on the total number
+    of scenarios. Each scenario is priced independently, so tile boundaries never change a value (bit-for-bit)."""
+    if isinstance(tile, bool) or not isinstance(tile, int) or tile < 1:
+        raise ValidationError(f"tile must be a positive integer, got {tile!r}", field="tile")
+    shifts = list(shifts_bp)
+    _check_shifts(shifts)
+    for k0 in range(0, len(shifts), tile):
+        yield (
+            k0,
+            price_batch(
+                portfolio, market, shifts_bp=shifts[k0 : k0 + tile], chunk_cells=chunk_cells, max_bytes=max_bytes
+            ),
+        )
+
+
 def price_batch(
     portfolio: CompiledPortfolio,
     market: CompiledMarket,
     *,
     shifts_bp: Sequence[float] = (0.0,),
     chunk_cells: int = DEFAULT_CHUNK_CELLS,
+    max_bytes: int | None = DEFAULT_MEMORY_BUDGET,
 ) -> BatchResult:
     if portfolio.settlement_mode == "AUTO" and portfolio.resolved_for_valuation_date != market.valuation_date:
         raise SettlementError(
@@ -235,6 +303,7 @@ def price_batch(
         )
     sh = _check_shifts(shifts_bp)
     K, N = len(sh), portfolio.input_count
+    _check_limits(portfolio, K, chunk_cells, max_bytes)  # refuse oversize requests BEFORE allocating the K x N matrix
     val_ord = market.valuation_date.toordinal()
     dirty = np.full((K, N), np.nan)
     accrued = np.full(N, np.nan)

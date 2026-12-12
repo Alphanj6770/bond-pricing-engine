@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "valuation_date": "2026-12-10",
+  "curve_id": "INR_BOOT",
+  "currency": "INR",
+  "as_of": "2026-12-10T10:30:00+05:30",
+  "source": "illustrative quotes written for this repository (not market data)",
+  "purpose": "RISK_FREE_DISCOUNT",
+  "instruments": [
+    { "type": "DEPOSIT", "end_date": "2027-03-10", "rate": "0.0610", "day_count": "ACT_360" },
+    { "type": "DEPOSIT", "end_date": "2027-06-10", "rate": "0.0625", "day_count": "ACT_360" },
+    { "type": "DEPOSIT", "end_date": "2027-12-10", "rate": "0.0640", "day_count": "ACT_360" },
+    { "type": "PAR_COUPON", "end_date": "2028-12-10", "rate": "0.0660", "frequency": 1, "day_count": "ACT_365F" },
+    { "type": "PAR_COUPON", "end_date": "2031-12-10", "rate": "0.0690", "frequency": 2, "day_count": "ACT_365F" },
+    { "type": "PAR_COUPON", "end_date": "2036-12-10", "rate": "0.0705", "frequency": 2, "day_count": "ACT_365F" }
+  ]
+}

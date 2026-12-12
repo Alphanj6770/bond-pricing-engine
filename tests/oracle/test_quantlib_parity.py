@@ -105,6 +105,8 @@ def ql_daycounter(name, schedule):
         "E30_360": lambda: ql.Thirty360(ql.Thirty360.European),
         "ACT_ACT_ISDA": lambda: ql.ActualActual(ql.ActualActual.ISDA),
         "ACT_ACT_ICMA": lambda: ql.ActualActual(ql.ActualActual.Bond, schedule),
+        "US_30_360": lambda: ql.Thirty360(ql.Thirty360.BondBasis),
+        "ACT_ACT_AFB": lambda: ql.ActualActual(ql.ActualActual.AFB),
     }[name]()
 
 

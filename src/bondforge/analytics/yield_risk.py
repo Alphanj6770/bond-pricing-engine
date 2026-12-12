@@ -29,6 +29,7 @@ from bondforge.errors import NumericalError, SolverError, ValidationError, Yield
 
 MAX_YIELD = 1e4
 RESIDUAL_TOL = 1e-12
+YIELD_CONVENTION = "ACT365F_PERIODIC"  # the only yield convention implemented; every output names it
 Flows = Sequence[tuple[float, float]]  # (tau_years, cash_flow)
 
 
@@ -77,14 +78,29 @@ def _prepare(flows: Flows) -> tuple[np.ndarray, np.ndarray]:
     return np.log(np.array([c for _, c in pos], dtype=np.float64)), taus
 
 
-def solve_ytm(flows: Flows, target_dirty: float, m: int) -> float:
+@dataclass(frozen=True)
+class YieldSolution:
+    """A solved yield with the evidence a reviewer can check: the bracket the root-finder started from, how many function
+    evaluations it took, and the relative price residual |P(y)/target - 1| at the returned yield."""
+
+    ytm: float
+    bracket: tuple[float, float]
+    evaluations: int
+    residual: float
+    convention: str = YIELD_CONVENTION
+
+
+def solve_ytm_detailed(flows: Flows, target_dirty: float, m: int) -> YieldSolution:
     if not (math.isfinite(target_dirty) and target_dirty > 0):
         raise ValidationError(f"target dirty price must be positive and finite, got {target_dirty}")
     _check_frequency(m)
     ln_cf, taus = _prepare(flows)
     ln_t = math.log(target_dirty)
+    calls = 0
 
     def g(y: float) -> float:
+        nonlocal calls
+        calls += 1
         return _logsumexp(_terms(flows, y, m, ln_cf, taus)) - ln_t
 
     lo, hi = -0.5 * m, 1.0
@@ -97,9 +113,14 @@ def solve_ytm(flows: Flows, target_dirty: float, m: int) -> float:
             raise YieldOutOfDomainError(f"yield above {MAX_YIELD:g}: the target price is unattainably low")
         hi = min(hi * 2, MAX_YIELD)
     y = float(brentq(g, lo, hi, xtol=1e-15, rtol=4 * np.finfo(float).eps, maxiter=500))
-    if abs(math.expm1(g(y))) > RESIDUAL_TOL:
-        raise SolverError(f"yield solver did not converge (relative residual {abs(math.expm1(g(y))):.2e})")
-    return y
+    residual = abs(math.expm1(g(y)))
+    if residual > RESIDUAL_TOL:
+        raise SolverError(f"yield solver did not converge (relative residual {residual:.2e})")
+    return YieldSolution(y, (lo, hi), calls, residual)
+
+
+def solve_ytm(flows: Flows, target_dirty: float, m: int) -> float:
+    return solve_ytm_detailed(flows, target_dirty, m).ytm
 
 
 @dataclass(frozen=True)
@@ -109,6 +130,7 @@ class YieldRisk:
     modified_duration: float  # years, on the dirty price
     convexity: float
     yield_dv01: float  # currency amount per +1 bp of yield
+    macaulay_duration: float = 0.0  # years: PV-weighted mean time of the flows = modified duration x (1 + y/m)
 
 
 def yield_risk(flows: Flows, y: float, m: int) -> YieldRisk:
@@ -130,7 +152,7 @@ def yield_risk(flows: Flows, y: float, m: int) -> YieldRisk:
         raise NumericalError("dirty price at this yield is not representable in float64")
     dur = float((w * taus).sum() / a)
     cvx = float((w * taus * (taus + 1.0 / m)).sum() / (a * a))
-    return YieldRisk(y, p, dur, cvx, dur * p * 1e-4)
+    return YieldRisk(y, p, dur, cvx, dur * p * 1e-4, float((w * taus).sum()))
 
 
 def flows_of(rb: ResolvedBond) -> list[tuple[float, float]]:

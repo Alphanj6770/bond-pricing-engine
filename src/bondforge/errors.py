@@ -63,3 +63,7 @@ class MaturedError(SettlementError):
 
 class SpreadOutOfDomainError(SolverError):
     """The quoted price needs a Z-spread outside the supported shift domain: a typed refusal, not a solver failure."""
+
+
+class ResourceLimitError(BondforgeError):
+    """A request would exceed a documented memory, size or count limit; refused before allocating."""

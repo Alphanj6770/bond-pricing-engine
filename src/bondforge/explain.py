@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from fractions import Fraction
 
+from bondforge.analytics.yield_risk import YIELD_CONVENTION, flows_of, solve_ytm_detailed, yield_risk
 from bondforge.contract.settlement import ResolvedBond
 from bondforge.conventions.daycount import year_fraction
+from bondforge.errors import BondforgeError
 from bondforge.market.curve import CompiledCurve
 from bondforge.pricing.reference import price_reference
 from bondforge.pricing.scalar import price_scalar
@@ -82,4 +84,19 @@ def explain_bond(rb: ResolvedBond, curve: CompiledCurve) -> str:
         f"REFERENCE (Decimal, 50 digits): dirty per 100 = {ref.dirty_per_100:.20f};  |float64 - reference| = "
         f"{abs(pr.dirty_per_100 - float(ref.dirty_per_100)):.2e}"
     )
+    try:  # the yield that reprices the model clean price, with the solver evidence (never fatal for the trace)
+        m = s.yield_frequency
+        sol = solve_ytm_detailed(flows_of(rb), pr.dirty, m)
+        yr = yield_risk(flows_of(rb), sol.ytm, m)
+        L.append(
+            f"YIELD   {YIELD_CONVENTION} (compounded {m}x/year, ACT/365F from settlement): y = {sol.ytm * 100:.8f}%  "
+            f"(solver bracket [{sol.bracket[0]:.6f}, {sol.bracket[1]:.6f}], {sol.evaluations} evaluations, "
+            f"relative price residual {sol.residual:.1e})"
+        )
+        L.append(
+            f"        Macaulay duration {yr.macaulay_duration:.6f} y, modified duration {yr.modified_duration:.6f} y (on dirty price), convexity {yr.convexity:.6f}, "
+            f"DV01 {yr.yield_dv01:,.6f} per +1 bp of yield"
+        )
+    except BondforgeError as e:
+        L.append(f"YIELD   not available: {e.error_type}: {e.message}")
     return "\n".join(L)

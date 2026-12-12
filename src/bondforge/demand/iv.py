@@ -154,14 +154,20 @@ def _resid(a: np.ndarray, y: np.ndarray) -> np.ndarray:
     return np.asarray(y - a @ coef)
 
 
-def _scores_meat(x: np.ndarray, u: np.ndarray, groups: np.ndarray | None) -> np.ndarray:
-    """sum_i u_i^2 x_i x_i' (independent observations) or sum_g (x_g'u_g)(x_g'u_g)' (clusters)."""
+def _group_scores(x: np.ndarray, u: np.ndarray, groups: np.ndarray | None) -> np.ndarray:
+    """Score contributions: one row per observation (independent data) or the sum within each cluster."""
     s = x * u[:, None]
     if groups is None:
-        return np.asarray(s.T @ s)
+        return np.asarray(s)
     _, inv = np.unique(groups, return_inverse=True)
     sg = np.zeros((int(inv.max()) + 1, x.shape[1]))
     np.add.at(sg, inv, s)
+    return sg
+
+
+def _scores_meat(x: np.ndarray, u: np.ndarray, groups: np.ndarray | None) -> np.ndarray:
+    """sum_i u_i^2 x_i x_i' (independent observations) or sum_g (x_g'u_g)(x_g'u_g)' (clusters)."""
+    sg = _group_scores(x, u, groups)
     return np.asarray(sg.T @ sg)
 
 
@@ -213,12 +219,16 @@ def _ar_set(
     n, q = zt.shape
     crit = float(stats.chi2.ppf(0.95, q))
     bread = _bread(zt)
+    # Under H0: beta = b0 the residual is u(b0) = (y - Zt gy) - b0 (x - Zt gx), LINEAR in b0, so its (cluster) score sums
+    # are Sy - b0 Sx and the meat is the quadratic Syy - b0 (Syx + Sxy) + b0^2 Sxx: build the q x q pieces once.
+    gy, gx = bread @ (zt.T @ y), bread @ (zt.T @ x)
+    sy, sx = _group_scores(zt, y - zt @ gy, groups), _group_scores(zt, x - zt @ gx, groups)
+    syy, sxx, syx = sy.T @ sy, sx.T @ sx, sy.T @ sx
+    scale = n / (n - q)
 
     def ar(b0: float) -> float:
-        e = y - b0 * x
-        gam = bread @ (zt.T @ e)
-        u = e - zt @ gam
-        cov = bread @ _scores_meat(zt, u, groups) @ bread * (n / (n - q))
+        gam = gy - b0 * gx
+        cov = bread @ (syy - b0 * (syx + syx.T) + b0 * b0 * sxx) @ bread * scale
         stat, _ = _wald(gam, (cov + cov.T) / 2)
         return math.inf if stat is None else stat
 

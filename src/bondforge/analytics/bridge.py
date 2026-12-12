@@ -50,3 +50,20 @@ def finite_shock_demand(beta: float, clean_old: float, clean_new: float) -> dict
 def finite_shock_demand_ratio(beta: float, clean_old: float, clean_new: float) -> float:
     """Q_new/Q_old = (P_new/P_old)^beta on the clean-price basis (reprice, then apply)."""
     return finite_shock_demand(beta, clean_old, clean_new)["demand_ratio"]
+
+
+def finite_shock_demand_interval(beta_ci: tuple[float, float], clean_old: float, clean_new: float) -> dict[str, object]:
+    """Uncertainty of the MODELLED mean response to a fixed price ratio r = P_new/P_old, from the confidence interval of
+    beta: ratio = r**beta = exp(beta ln r). The map is monotone in beta but its direction depends on the sign of ln r
+    (increasing if r > 1, decreasing if r < 1), so the transformed endpoints are SORTED, not assumed to keep their order.
+    This is the uncertainty of the fitted mean (geometric-mean quantity) given beta; it is not a prediction interval for
+    realised quantity, and it takes the scenario prices as given (market-scenario uncertainty is not modelled)."""
+    lo_b, hi_b = beta_ci
+    if not (math.isfinite(lo_b) and math.isfinite(hi_b) and lo_b <= hi_b):
+        raise NumericalError(f"beta confidence interval must be finite and ordered, got ({lo_b}, {hi_b})")
+    ends = sorted(finite_shock_demand(b, clean_old, clean_new)["demand_ratio"] for b in (lo_b, hi_b))
+    return {
+        "demand_ratio_ci_95": ends,
+        "demand_change_pct_ci_95": [100.0 * (e - 1.0) for e in ends],
+        "ci_scope": "uncertainty of beta propagated to the modelled mean response; not a prediction interval",
+    }
