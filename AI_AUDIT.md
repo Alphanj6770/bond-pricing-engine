@@ -206,3 +206,30 @@ Assistant: Claude (Claude Code, model Claude Opus 5.5). Each item below was caug
 
 ### E10. Refactor safety check
 - `exog_design()` was extracted from the OLS fit so that OLS and 2SLS share one design. The 500-seed OLS Monte Carlo output is byte-identical before and after on the same machine. The committed `results/montecarlo.json` still differs from a fresh run on x86-64 in the 15th significant digit (BLAS/platform). It was kept as committed and not regenerated.
+
+## End-phase review (2SLS hardening, evaluate-all, bootstrapping, limits)
+
+Assistant: Claude (Claude Code, Sonnet 5.5). Numbering continues the list above and is independent of the review plan's item ids. Each item was caught by running the code, not by reading it.
+
+### E11. A clustering experiment that could not show what it claimed
+- Reproduced: the first test of "cluster-robust errors fix coverage under dependence" used a demand shock shared by every observation of a bond. The estimator has bond fixed effects, which absorb exactly that shock, so the printed coverage was 0.94 (HC1) against 0.96 (cluster): no difference, and the test only passed because its assertion was `hc < cluster`.
+- Fix: the experiment now uses serial correlation *within* each bond (AR(1), rho = 0.9, persistent instrument and persistent demand shock). Coverage is 0.64 for HC1 and 0.98 for cluster-robust errors over 50 seeded replications, and the assertion requires a visible gap.
+- Regression: `tests/unit/test_iv_experiments.py`.
+
+### E12. A "mutation" that was not a corruption
+- Reproduced: the first verifier mutation test reordered two cash flows of a resolved bond and expected the verifier to stop returning `PASS`. It returned `PASS`, and the test failed. Re-ordering the flows of a bond does not change a price (it is a sum), so the verifier was right and the test was wrong. A second attempt that swapped the *dates* of two flows with equal coupon amounts was a no-op for the same reason.
+- Fix: the committed mutations are the ones that change the economics (a coupon amount, the principal, accrued interest, a dropped flow, the first and last amounts swapped, a shifted settlement date), each of which turns `PASS` into not-`PASS`. The reorder case is documented in `docs/VALIDATION_EVIDENCE.md` as correctly not flagged.
+- Regression: `tests/property/test_metamorphic.py`.
+
+### E13. A solver tolerance below machine precision
+- Reproduced: the new curve bootstrap called `brentq(..., rtol=4e-16)`; SciPy refuses an `rtol` under `4 * eps` (`ValueError: rtol too small`), so every par-coupon bootstrap failed on its first run. The 20 tests written for the module failed 10 at once, which is how it was found.
+- Fix: `rtol = 4 * 2.22e-16`. The comparison with QuantLib's piecewise log-linear curve (node discount factors to 1e-10, interpolated values too) passes.
+- Regression: `tests/unit/test_bootstrap.py`.
+
+### E14. Two word counts disagree, and the checker says which one it uses
+- Reproduced: `scripts/check_submission.py` first used a `\w+` token count and reported 826 words for `SUBMISSION.md`, while `wc -w` and a word processor report 771. Failing the report on the stricter count would have been a false alarm; hiding it would have been a silent choice.
+- Fix: the rule is the whitespace count (`wc -w`, limit 800) and the `\w+` count is printed as a warning. The report itself was not edited.
+- Regression: `tests/unit/test_check_submission.py`.
+
+### Probed and found sound (recorded for honesty)
+- Date-domain audit: every date input (bond dates, valuation date, curve nodes, holidays, explicit settlement) at years 0001, 1899, 2201 and 9999 gives a typed `ValidationError`; 800 consecutive holidays give a typed per-row failure that leaves neighbouring rows and their order untouched; 90 combined-extreme cases (notional x coupon x redemption x rate x shift) stay finite and agree across engines. No code change was needed; the cases are now regression tests (`tests/integration/test_domain_audit.py`).

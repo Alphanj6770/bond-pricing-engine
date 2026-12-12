@@ -12,7 +12,7 @@ The demo, throughput benchmarks, and demand study use synthetic data. A separate
 |---|---|
 | Fixed-rate bullet bonds and zero-coupon bonds | floating, callable/putable, inflation-linked, convertible, amortizing, negative coupons |
 | Coupon frequency 1, 2, 4, 12 per year | any other frequency |
-| Day counts `ACT_360`, `ACT_365F`, `E30_360`, `ACT_ACT_ISDA`, `ACT_ACT_ICMA` | `30/360`, `ACT/ACT` and any other name (ambiguous) |
+| Day counts `ACT_360`, `ACT_365F`, `E30_360`, `US_30_360` (30U/360 bond basis), `ACT_ACT_ISDA`, `ACT_ACT_ICMA`, `ACT_ACT_AFB` | `30/360`, `ACT/ACT`, 30E/360 ISDA, ACT/365L and any other name (ambiguous or context-dependent) |
 | Backward schedules anchored at maturity; EOM; short front stub; long front stub (<= 2 tenors) via `first_coupon_date` | back stubs; a `first_coupon_date` that is not on the maturity-anchored roll grid; stubs longer than 2 tenors |
 | Business-day rules `UNADJUSTED`, `FOLLOWING`, `MODIFIED_FOLLOWING`, `PRECEDING` for **payment** dates (accrual dates stay unadjusted) | adjusted-accrual contracts |
 | Calendars as data (weekend set + holiday list) | unknown calendar ids |
@@ -21,7 +21,9 @@ The demo, throughput benchmarks, and demand study use synthetic data. A separate
 | YTM (`ACT365F_PERIODIC`), yield and curve duration/convexity/DV01, 9-point curve scenarios, `--shift-bp` | non-positive dirty target, yields outside (-m, 1e4] |
 | Z-spread over the bond's own curve from a clean quote; key-rate (node) durations and KR-DV01 with a portfolio ladder (`analyze`) | quotes needing a spread outside ±105% (`SpreadOutOfDomainError`), duplicate/non-positive quotes |
 | Demand elasticity: log-log OLS, bond fixed effects, HC3, diagnostics, scenarios, Monte Carlo calibration | constant price, rank-deficient or ill-conditioned designs, price/quantity <= 0 (reported as exclusions), < 10 residual d.o.f. |
-| 2SLS elasticity with instruments: HC1 errors, robust first-stage F (weak if < 10), Durbin-Wu-Hausman endogeneity test, Sargan over-identification | instruments constant within bonds, a column used as both control and instrument, zero first-stage power |
+| 2SLS elasticity with instruments: HC1 (or cluster-robust by bond, >= 10 bonds), robust first-stage F (a heuristic: weak if < 10), Durbin-Wu-Hausman test, Sargan (homoskedastic) and Hansen J (robust, two-step GMM) over-identification, Anderson-Rubin weak-instrument-robust set | instruments constant within bonds, a column used as both control and instrument, zero first-stage power, fewer than 10 clusters; undefined statistics are `null` with a reason, never `inf` or p = 0 |
+| Curve bootstrapping (`bootstrap`): deposits, discount factors, zero rates, par coupons -> a log-linear DF curve, with repricing residuals and provenance | duplicate or conflicting maturities, quotes with no solution, other interpolation schemes |
+| `evaluate-all`: price + verify + risk + explain (+ analytics, elasticity) on an unseen portfolio with an atomic, hashed `manifest.json` | a non-empty output directory |
 | Process-parallel pricing (`price --workers N`), byte-identical to serial | (none: below 2,000 rows it stays serial) |
 
 Numeric domain bounds that keep float64 finite and nonzero (notional, coupon >= 1e-8, redemption >= 1%, curve horizon <= 101 years, total shift <= 1.05) are enforced in `src/bondforge/models.py` and `src/bondforge/market/curve.py` and covered by unit tests.
@@ -43,6 +45,8 @@ Each bill has one INR 100 redemption on maturity, no coupon, and zero accrued in
 ```
 
 ## Quickstart
+
+Reference: [docs/DATA_CONTRACT.md](docs/DATA_CONTRACT.md) (units, schemas, command matrix, limits), [docs/VALIDATION_EVIDENCE.md](docs/VALIDATION_EVIDENCE.md) (what each test proves and what is not covered), [docs/PERFORMANCE_NOTES.md](docs/PERFORMANCE_NOTES.md) (profile and what was deliberately left alone).
 
 ```bash
 make run          # builds the pinned image from the hashed lockfile, then runs the end-to-end demo OFFLINE
@@ -75,7 +79,9 @@ On the native x64 GitHub runner, the validated implementation built a Linux AMD6
 The same image prices any `bonds.json` / `calendars.json` / `market.json` (schema version 1) with the existing `price` command. Only a fresh output directory is writable:
 
 ```bash
-make evaluate IN=tests/fixtures/unseen_zero      # needs the image: run `make build` (or `make run`) first
+make evaluate IN=tests/fixtures/unseen_zero      # builds the image if it is missing; warns if it is stale (REQUIRE_FRESH=1 to fail)
+make evaluate-fresh IN=...                        # rebuild from the current tree first
+make evaluate-all IN=examples/valid/irregular_coupon   # the general evaluator: manifest.json, optional quotes.csv / demand.csv in IN
 ```
 
 which is, with the host paths resolved by the shell:
@@ -212,7 +218,8 @@ Three lifetimes are explicit: **contract** (market-independent), **settlement** 
 ## Verification
 
 * At `f3e78c8`, the local suite passed **395 engine tests**, including golden fixtures, deterministic Hypothesis properties, CLI integration, and the QuantLib oracle. The API and frontend suites passed 9 and 10 tests respectively. `make coverage` requires at least 90% coverage with branch tracking.
-* Enhancement pass: **455 engine tests** (QuantLib oracle included, `ORACLE_REQUIRED=1`) and 10 API tests pass on macOS arm64 (Python 3.12, hashed lockfile); the contributor reported the same counts on Linux x86-64. `ruff` and `mypy` are clean. The 2SLS and OLS Monte Carlo evidence reproduces byte-identically here (`make montecarlo`). CI runs lint and type checks inside the image as well.
+* Enhancement pass (commit `84c2d61`, hosted run [48993036206](https://github.com/Alphanj6770/bond-pricing-engine/actions/runs/48993036206)): 450 non-oracle engine tests and 3 oracle tests passed in the container, 2 skipped (the image omits files only the repository has); 9 API tests passed, 1 skipped; 10 frontend tests passed; `make run` build plus demo took 58.97 s on the hosted runner. Those counts belong to that commit.
+* End phase (local, macOS arm64, Python 3.12, hashed lockfile, `ORACLE_REQUIRED=1`): **777 engine tests** (QuantLib included) and 13 API tests (14 subtests) pass; branch coverage 94% (gate 90); `ruff` and `mypy` clean. The 2SLS rewrite uses a QR-based covariance, so the Monte Carlo tables in `results/montecarlo_iv.md` and `montecarlo.md` reproduce byte-identically while `montecarlo_iv.json` differs from a fresh run in the 11th-12th significant digit; the committed evidence was left as is. A hosted run for the end-phase commit is separate from the numbers above.
 * The native AMD64 container job at `f3e78c8` passed 393 engine tests and 8 API tests. Three tests were skipped because the image omits Makefile, workflow, and saved evidence files. [Validation on `main`](https://github.com/Alphanj6770/bond-pricing-engine/actions/runs/48907124058)
 * **QuantLib oracle** (`make oracle`, writes `results/oracle_matrix.csv`): bonds are rebuilt from the raw term sheet. 288 of the 288 comparable checks match across 32 fixtures, plus one documented convention difference: unadjusted schedule dates, payment dates, coupon amounts, settlement dates, accrued, clean/dirty (<= 1e-8 per 100) and YTM (<= 1e-9). That difference, `G3b`, is classified `UNSUPPORTED_BY_COMPARISON` (not a failed test): for a first coupon clamped to a short month QuantLib projects the stub's ICMA reference period back from that clamped date, while this engine uses the maturity-anchored grid (`23/186` vs `11/93`). The test asserts QuantLib's actual behaviour so the difference cannot go stale.
 * **Tolerance policy** (fixed before the held-out checks): float64 vs Decimal `|diff| <= 1e-9 + 1e-10*|ref|` per 100; day counts and schedules by exact equality. Measured errors are far inside this, see below.
@@ -267,9 +274,10 @@ When price variation is exogenous the intervals are calibrated (slightly conserv
 * YTM is the explicitly named `ACT365F_PERIODIC` convention, not the street ICMA yield; the two differ for irregular periods. The solver supports yields in `[-m(1 - 1e-12), 1e4]` (inclusive); a target outside that raises `YieldOutOfDomainError`.
 * A bond is priced only on the curve it names; passing another curve is an error unless `allow_curve_substitution=True` is given explicitly.
 * Input limits (engineering limits, not financial standards): numeric tokens <= 512 characters, <= 128 significant digits, |exponent| <= 256; files <= 64 MB; duplicate JSON keys, NaN/Infinity and unknown fields are rejected. JSON numbers are read as exact decimal lexemes (decimal strings are still preferred).
-* HC3/HC1 intervals are validated only for independent errors. Cluster-robust errors are not implemented (with 4 bonds there would be too few clusters for them to be reliable anyway). 2SLS needs an instrument you can defend: exclusion cannot be tested.
+* HC3/HC1 intervals are validated for independent errors. `--cluster-by-bond` gives cluster-robust 2SLS errors but is refused below 10 bonds (the 4-bond sample cannot use it, on purpose). The seeded experiments in `tests/unit/test_iv_experiments.py` show the direction of each claim (within-bond serial correlation: HC1 coverage 0.64 vs 0.98 clustered; a weak instrument: Anderson-Rubin keeps coverage where the Wald interval loses it; Hansen J rejects an invalid instrument 100% vs 6% for a valid one), with generous bounds; the calibration tables above remain the evidence for the independent-error case. 2SLS needs an instrument you can defend: exclusion cannot be tested.
 * `price --workers N` runs contiguous slices in worker processes (end to end: compile, resolve, price). Other commands are single-process. Contract compilation in exact rationals remains the dominant cost.
-* Tested on macOS arm64 (local venv) and linux/arm64 (container); the hosted `cold-run` job validated linux/amd64 for the earlier revision. The parallel and 2SLS additions have not had their own hosted run yet.
+* Tested on macOS arm64 (local venv) and linux/arm64 (container). The hosted run for `84c2d61` ([48993036206](https://github.com/Alphanj6770/bond-pricing-engine/actions/runs/48993036206)) passed all three jobs on linux/amd64 and covers the parallel and 2SLS additions; the changes after that commit (end-phase hardening) have local evidence until their own hosted run completes.
+* No independent public coupon-bond fixture, ex-coupon trading, amortizing/floating/callable instruments, alternative interpolation or 30E/360 ISDA: see [docs/VALIDATION_EVIDENCE.md](docs/VALIDATION_EVIDENCE.md) for why each was left out.
 
 ## Repository
 

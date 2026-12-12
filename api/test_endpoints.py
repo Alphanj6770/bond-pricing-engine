@@ -402,6 +402,48 @@ class EndpointTests(unittest.TestCase):
         st, err = self._req("POST", "/api/elasticity", {"session": sid, "instruments": "cost_shifter"})
         self.assertEqual(st, 422)
 
+    def test_07_hostile_input_gets_typed_errors_not_tracebacks(self) -> None:
+        _, load_res = self._req("POST", "/api/load", {"sample": True})
+        assert isinstance(load_res, dict)
+        sid = load_res["session_id"]
+        for raw in (b"{not json", b"[1,2]", b'"text"', b'{"session": ' + b"9" * 400 + b"}", b"\xff\xfe"):
+            with self.subTest(raw=raw[:20]):
+                st, err = self._req("POST", "/api/price", raw_bytes=raw, headers={"Content-Type": "application/json"})
+                self.assertEqual(st, 422)
+                assert isinstance(err, dict)
+                self.assertEqual(err["error_type"], "ValidationError")
+        for sd in ("2026-02-30", "0001-01-01", "9999-12-31", "tomorrow", 20261211):
+            with self.subTest(settlement_date=sd):
+                st, err = self._req("POST", "/api/price", {"session": sid, "settlement_date": sd})
+                self.assertIn(st, (409, 422))
+                assert isinstance(err, dict)
+                self.assertIn("error_type", err)
+        st, err = self._req("POST", "/api/price", {"session": sid, "settlement_date": "2026-12-09"})  # before valuation
+        self.assertEqual(st, 409)
+        st, err = self._req("POST", "/api/price", {"session": "nope"})
+        self.assertEqual(st, 404)
+
+    def test_08_scenario_memory_limit_and_clustering_options_are_typed(self) -> None:
+        _, load_res = self._req("POST", "/api/load", {"sample": True})
+        assert isinstance(load_res, dict)
+        sid = load_res["session_id"]
+        with patch("api.server.MAX_SCENARIO_ROWS", 10**9):  # lift the row cap so the engine's own limit is what answers
+            st, err = self._req("POST", "/api/price", {"session": sid, "engine": "batch", "shifts_bp": [0] * 10_001})
+        self.assertEqual(st, 422)
+        assert isinstance(err, dict)
+        self.assertEqual(err["error_type"], "ResourceLimitError")
+        st, err = self._req("POST", "/api/elasticity", {"session": sid, "cluster_by_bond": "yes"})
+        self.assertEqual(st, 422)
+        assert isinstance(err, dict)
+        self.assertEqual(err["field"], "cluster_by_bond")
+
+    def test_09_default_bind_is_loopback_and_public_binds_are_flagged(self) -> None:
+        from api import server
+
+        self.assertEqual(server.DEFAULT_HOST, "127.0.0.1")
+        self.assertTrue(server.is_loopback("127.0.0.1") and server.is_loopback("::1"))
+        self.assertFalse(server.is_loopback("0.0.0.0"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

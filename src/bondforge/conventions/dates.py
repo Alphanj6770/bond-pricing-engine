@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import calendar
 from datetime import date
 
 from bondforge.errors import ValidationError
@@ -17,8 +16,15 @@ def check_date_range(d: date, field: str = "date") -> date:
     return d
 
 
+_DIM = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+
+
 def days_in_month(year: int, month: int) -> int:
-    return calendar.monthrange(year, month)[1]
+    """Same values as calendar.monthrange(year, month)[1] (checked exhaustively for years 1..9999 in the tests), without
+    its per-call weekday arithmetic: this sits in the innermost loop of schedule generation."""
+    if month == 2 and (year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)):
+        return 29
+    return _DIM[month - 1]
 
 
 def is_month_end(d: date) -> bool:

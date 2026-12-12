@@ -67,3 +67,7 @@ class SpreadOutOfDomainError(SolverError):
 
 class ResourceLimitError(BondforgeError):
     """A request would exceed a documented memory, size or count limit; refused before allocating."""
+
+
+class ExecutionError(BondforgeError):
+    """A worker process crashed, timed out or was cancelled; the run is aborted and no partial result is returned."""

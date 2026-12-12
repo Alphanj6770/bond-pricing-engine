@@ -7,6 +7,7 @@ import email.policy
 import json
 import math
 import os
+import sys
 import tempfile
 import threading
 import uuid
@@ -855,6 +856,9 @@ class BondforgeHandler(BaseHTTPRequestHandler):
                 instruments_raw = body.get("instruments", [])
                 if not isinstance(instruments_raw, list) or not all(isinstance(c, str) for c in instruments_raw):
                     raise ValidationError("instruments must be a list of column names", field="instruments")
+                cluster_by_bond = body.get("cluster_by_bond", False)
+                if not isinstance(cluster_by_bond, bool):
+                    raise ValidationError("cluster_by_bond must be true or false", field="cluster_by_bond")
                 shift_bp = _validate_shift_bp(body.get("shift_bp", 0), "shift_bp")
                 eff_rows = _effective_resolved(sess, body.get("settlement_date"))
                 eff_market = _shifted_market(sess.market, shift_bp)
@@ -863,7 +867,7 @@ class BondforgeHandler(BaseHTTPRequestHandler):
                     tmp_path = tmp.name
                 try:
                     report = elasticity_report(
-                        tmp_path, tuple(controls_raw), eff_rows, eff_market, tuple(instruments_raw)
+                        tmp_path, tuple(controls_raw), eff_rows, eff_market, tuple(instruments_raw), cluster_by_bond
                     )
                 finally:
                     try:
@@ -887,9 +891,22 @@ class BondforgeHandler(BaseHTTPRequestHandler):
             )
 
 
+DEFAULT_HOST = "127.0.0.1"
+
+
+def is_loopback(host: str) -> bool:
+    return host in ("127.0.0.1", "localhost", "::1")
+
+
 def main() -> None:
-    host = os.environ.get("BONDFORGE_API_HOST", "127.0.0.1")
+    host = os.environ.get("BONDFORGE_API_HOST", DEFAULT_HOST)
     port = int(os.environ.get("BONDFORGE_API_PORT", "8000"))
+    if not is_loopback(host):
+        print(
+            f"WARNING: binding to {host}. This demo service has NO authentication, no TLS and in-memory sessions; "
+            "it is meant for localhost only. Do not expose it publicly.",
+            file=sys.stderr,
+        )
     server = ThreadingHTTPServer((host, port), BondforgeHandler)
     print(f"bondforge API wrapper listening on http://{host}:{port}")
     try:

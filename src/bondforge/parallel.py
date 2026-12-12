@@ -16,13 +16,15 @@ from __future__ import annotations
 
 import multiprocessing
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from concurrent.futures.process import BrokenProcessPool
 from datetime import date
 from typing import Any
 
 from bondforge.conventions.calendars import Calendar
-from bondforge.errors import ValidationError
+from bondforge.errors import BondforgeError, ExecutionError, ValidationError
 from bondforge.market.curve import CompiledMarket
 from bondforge.models import BondSpec, RowFailure
 from bondforge.pipeline import compile_chunk, price_rows, resolve_rows
@@ -68,10 +70,17 @@ def price_portfolio(
     audit: bool = False,
     workers: int = 1,
     parallel_threshold: int = PARALLEL_THRESHOLD,
+    timeout_s: float | None = None,
+    _slice_fn: Callable[..., list[dict[str, Any]]] = _price_slice,
 ) -> list[dict[str, Any]]:
     """compile -> resolve -> price for a whole portfolio, in input order. `workers > 1` fans contiguous slices out to
-    worker processes once the portfolio has at least `parallel_threshold` rows; results equal the serial path."""
+    worker processes once the portfolio has at least `parallel_threshold` rows; results equal the serial path.
+    A crashed or timed-out worker aborts the whole run with `ExecutionError`: partial results are never returned."""
     workers = check_workers(workers)
+    if timeout_s is not None and not (
+        isinstance(timeout_s, (int, float)) and not isinstance(timeout_s, bool) and timeout_s > 0
+    ):
+        raise ValidationError(f"timeout_s must be a positive number, got {timeout_s!r}", field="timeout_s")
     if settlement_date is not None and settlement_date < market.valuation_date:
         resolve_rows([], market, settlement_date)  # raises the same SettlementError as the serial path, up front
     n = len(rows)
@@ -82,10 +91,12 @@ def price_portfolio(
     n_slices = min(n, workers * CHUNKS_PER_WORKER)
     bounds = [n * k // n_slices for k in range(n_slices + 1)]
     ctx = multiprocessing.get_context("spawn")  # identical behaviour on Linux and macOS; no fork-with-threads hazard
-    with ProcessPoolExecutor(max_workers=min(workers, n_slices), mp_context=ctx) as pool:
+    pool = ProcessPoolExecutor(max_workers=min(workers, n_slices), mp_context=ctx)
+    clean = False
+    try:
         futures = [
             pool.submit(
-                _price_slice,
+                _slice_fn,
                 bounds[k],
                 list(rows[bounds[k] : bounds[k + 1]]),
                 calendars,
@@ -98,6 +109,21 @@ def price_portfolio(
             for k in range(n_slices)
         ]
         out: list[dict[str, Any]] = []
-        for f in futures:  # submission order == input order
-            out.extend(f.result())
-    return out
+        for k, f in enumerate(futures):  # submission order == input order
+            try:
+                out.extend(f.result(timeout=timeout_s))
+            except BrokenProcessPool as e:
+                raise ExecutionError(
+                    f"a worker process died while pricing rows {bounds[k]}..{bounds[k + 1] - 1}; no result is returned"
+                ) from e
+            except FutureTimeout as e:
+                raise ExecutionError(
+                    f"pricing rows {bounds[k]}..{bounds[k + 1] - 1} exceeded the {timeout_s} s limit; run aborted"
+                ) from e
+            except BondforgeError:
+                raise  # a typed error from inside a worker keeps its type
+        clean = True
+        return out
+    finally:
+        # failure or Ctrl-C: drop queued slices and do not wait for the running ones; a clean run joins normally
+        pool.shutdown(wait=clean, cancel_futures=not clean)
