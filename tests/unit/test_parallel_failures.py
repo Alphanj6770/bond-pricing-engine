@@ -30,6 +30,10 @@ def typed_failure(offset, *args):
     raise ValidationError("worker rejected its slice", field="x")
 
 
+def untyped_failure(offset, *args):
+    raise RuntimeError("boom in worker")
+
+
 @pytest.fixture(scope="module")
 def book():
     return generate_portfolio(120, 5), default_calendars(), compile_market(generate_market(5))
@@ -79,6 +83,12 @@ def test_a_typed_error_inside_a_worker_keeps_its_type(book):
     specs, cals, market = book
     with pytest.raises(ValidationError, match="worker rejected"):
         price_portfolio(specs, cals, market, workers=2, parallel_threshold=0, _slice_fn=typed_failure)
+
+
+def test_an_untyped_error_inside_a_worker_becomes_an_execution_error(book):
+    specs, cals, market = book
+    with pytest.raises(ExecutionError, match="RuntimeError: boom in worker"):
+        price_portfolio(specs, cals, market, workers=2, parallel_threshold=0, _slice_fn=untyped_failure)
 
 
 @pytest.mark.parametrize("bad", [0, -1, True, "5"])

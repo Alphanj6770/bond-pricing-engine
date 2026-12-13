@@ -2,8 +2,7 @@
 
 **Problem 1: High-Precision Bond Pricing Engine.** Yubi Engineering Campus Challenge.
 **Cutoff:** "Sunday 17:00 IST" (PDF). We assume this is **Sun 13 Dec 2026**; confirm with the coordinator. **Internal freeze:** Sun 14:00 IST.
-**Status (11 Dec 2026):** implemented through Gate 4; measured results are in `README.md`, `results/benchmark.md`, `results/montecarlo.md`
-and `results/oracle_matrix.csv`. This file remains the specification. Deviations from it:
+**Status (13 Dec 2026 release note):** This file is preserved as the original Gate 4 design specification (11 Dec 2026). Subsequent commits through `594601c` implemented Z-spread (`analytics/spread.py`), key-rate durations (`analytics/key_rate.py`), 2SLS elasticity with HC1/cluster-robust SEs, Hansen J, and Anderson–Rubin sets (`demand/iv.py`), curve bootstrapping (`market/bootstrap.py`), `US_30_360` and `ACT_ACT_AFB` day counts, process parallelism (`parallel.py`), `evaluate-all` with atomic `manifest.json`, the `--shift-bp` CLI flag (written as `--spread-bp` in the early plan), the optional `api/` + `frontend/` workbench, and hosted Linux amd64 CI ([run 49017172222](https://github.com/Alphanj6770/bond-pricing-engine/actions/runs/49017172222)). The India/SEBI preset, standalone W5 workload, and amortizing/floating/callable bonds remain unimplemented. Original Gate 4 notes below:
 - The calendar module is `conventions/calendars.py` (renamed from `calendar.py` to avoid shadowing the standard library).
 - **Not implemented** (cut order, as planned): z-spread, key-rate DV01, 2SLS, India preset, process parallelism, W5 as a separate workload
   (the 20-snapshot repricing total is recorded inside W3).

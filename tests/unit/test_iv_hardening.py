@@ -122,8 +122,11 @@ def test_weak_instrument_gives_unbounded_ar_set_and_is_flagged():
     assert r.weak_instrument is True
     assert r.ar_unbounded in ("both", "lower", "upper")
     assert any("Anderson-Rubin set is unbounded" in w for w in r.warnings)
-    out = r.to_dict()["weak_iv_robust"]
-    assert out["confidence_set_95"] and any(math.isinf(x) for iv in out["confidence_set_95"] for x in iv)
+    assert r.ar_set and any(math.isinf(x) for iv in r.ar_set for x in iv)
+    payload = r.to_dict()
+    encoded = json.dumps(payload, allow_nan=False)
+    out = json.loads(encoded)["weak_iv_robust"]
+    assert out["confidence_set_95"] and any(x is None for iv in out["confidence_set_95"] for x in iv)
 
 
 def test_ar_boundaries_sit_exactly_on_the_critical_value():

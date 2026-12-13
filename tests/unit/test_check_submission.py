@@ -40,3 +40,13 @@ def test_missing_reordered_or_extra_headings_fail():
 def test_bad_hash_and_missing_fields_fail():
     assert any("40-hex" in p for p in cs.check(doc().replace("a" * 40, "abc123"))[0])
     assert any("Candidate Name" in p for p in cs.check(doc().replace("**Candidate Name:**", "**Name:**"))[0])
+
+
+def test_a_hash_field_without_any_hex_sha_fails():
+    # Regression: the field was only validated when a hex run matched, so "TBD" or an empty field passed.
+    assert any("Target Commit Hash" in p for p in cs.check(doc().replace("`" + "a" * 40 + "`", "TBD"))[0])
+    assert any("Target Commit Hash" in p for p in cs.check(doc().replace("`" + "a" * 40 + "`", ""))[0])
+
+
+def test_placeholders_fail():
+    assert any("placeholder" in p.lower() for p in cs.check(doc().replace("**Candidate Name:** x", "**Candidate Name:** [FILL IN: name]"))[0])

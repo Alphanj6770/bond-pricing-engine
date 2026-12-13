@@ -8,7 +8,7 @@ ENGINE ?= batch
 # Lets CI find and remove only the container it started.
 RUN_LABEL ?= manual
 # Source identity stamped into the image (label + BONDFORGE_COMMIT): the full commit, plus -dirty if the worktree differs.
-REV := $(shell r=$$(git rev-parse HEAD 2>/dev/null) && { [ -z "$$(git status --porcelain 2>/dev/null)" ] && echo $$r || echo $$r-dirty; } || echo unknown)
+REV := $(shell r=$$(git rev-parse HEAD 2>/dev/null) && { [ -z "$$(git status --porcelain 2>/dev/null)" ] && echo $$r || { h=$$({ git diff HEAD 2>/dev/null; git ls-files --others --exclude-standard -z 2>/dev/null | xargs -0 -I{} sh -c 'printf "%s\0" "{}"; cat "{}" 2>/dev/null'; } | shasum -a 256 | cut -c1-12); echo $$r-dirty-$$h; }; } || echo unknown)
 # Optional files inside IN= that `make evaluate-all` picks up: demand.csv (+ CONTROLS/INSTRUMENTS) and quotes.csv.
 CONTROLS ?=
 INSTRUMENTS ?=

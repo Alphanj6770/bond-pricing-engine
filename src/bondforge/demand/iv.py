@@ -121,7 +121,11 @@ class IVResult:
             "overidentification": overid,
             "weak_iv_robust": {
                 "test": "Anderson-Rubin test inversion (single endogenous regressor)",
-                "confidence_set_95": None if self.ar_set is None else [list(i) for i in self.ar_set],
+                "confidence_set_95": (
+                    None
+                    if self.ar_set is None
+                    else [[None if math.isinf(x) else x for x in i] for i in self.ar_set]
+                ),
                 "unbounded": self.ar_unbounded,
                 "status": self.ar_status,
                 "method": self.ar_method,

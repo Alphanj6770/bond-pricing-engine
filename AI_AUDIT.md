@@ -248,3 +248,15 @@ Assistant: Claude (Claude Code, Sonnet 5.5). Numbering continues the list above 
 
 ### Probed and found sound (recorded for honesty)
 - Date-domain audit: every date input (bond dates, valuation date, curve nodes, holidays, explicit settlement) at years 0001, 1899, 2201 and 9999 gives a typed `ValidationError`; 800 consecutive holidays give a typed per-row failure that leaves neighbouring rows and their order untouched; 90 combined-extreme cases (notional x coupon x redemption x rate x shift) stay finite and agree across engines. No code change was needed; the cases are now regression tests (`tests/integration/test_domain_audit.py`).
+
+## Final release freeze (`submission-freeze` over `594601c`)
+
+### E18. Unbounded Anderson–Rubin sets emitted `±inf` into JSON, crashing CLI and `evaluate-all`
+- Reproduced: `fit_elasticity_iv` on a weak-instrument sample (`seed=8, instr_strength=0.02`) produced `((-inf, inf),)`, and `json.dumps(r.to_dict(), allow_nan=False)` raised `ValueError: Out of range float values are not JSON compliant: -inf`, contradicting the README invariant ("never `inf`").
+- Fix: `IVResult.to_dict()` serializes `±math.inf` endpoints as JSON `null` (`None`) alongside `"unbounded"` (`"both"`/`"lower"`/`"upper"`), while keeping Python `r.ar_set` tuples untouched.
+- Regression: `tests/unit/test_iv_hardening.py::test_weak_instrument_gives_unbounded_ar_set_and_is_flagged`.
+
+### E19. Submission checker, untyped worker exceptions, and dirty-tree image tag gaps
+- Reproduced: (1) `scripts/check_submission.py` only validated `Target Commit Hash` if a hex run matched, so `"TBD"` or empty strings passed; (2) a non-`BondforgeError` raised in a parallel worker surfaced as a raw exception rather than `ExecutionError`; (3) `Makefile` `REV` appended only `-dirty` for any uncommitted tree, so `check-image` could accept an image from an earlier dirty edit.
+- Fix: `check_submission.py` now enforces a 40-hex SHA on the `Target Commit Hash` line and rejects `[FILL IN:` placeholders; `parallel.py` wraps non-`BondforgeError` worker exceptions in `ExecutionError`; `Makefile` `REV` appends a 12-hex SHA-256 of dirty changes (`-dirty-<hash>`).
+- Regression: `tests/unit/test_check_submission.py` (`test_a_hash_field_without_any_hex_sha_fails`, `test_placeholders_fail`), `tests/unit/test_parallel_failures.py::test_an_untyped_error_inside_a_worker_becomes_an_execution_error`.

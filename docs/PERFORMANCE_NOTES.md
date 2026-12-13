@@ -7,7 +7,7 @@ wall time, so read the *shares*):
 
 | stage | time (10k bonds) | note |
 |---|---:|---|
-| contract compilation (`compile_rows`) | 7.14 s before / **6.28 s** after the change below (unprofiled median of 3) | dominated by exact `Fraction` arithmetic (`_mul`, `__new__`, `_from_coprime_ints`: about 45% of profiled time) and by `add_months` (805k calls) |
+| contract compilation (`compile_rows`) | 7.14 s before / **6.28 s** after (earlier unrecorded dev profile, median of 3; vs 2.569 s in committed `results/benchmark.md` W2) | dominated by exact `Fraction` arithmetic (`_mul`, `__new__`, `_from_coprime_ints`: about 45% of profiled time) and by `add_months` (805k calls) |
 | settlement resolution | 1.6 s | |
 | packing into arrays | 0.7 s | |
 | batch pricing | 7.6 ms | the number that looks impressive is not the bottleneck |
@@ -24,9 +24,9 @@ peak RSS about 3.1 GiB, see `results/benchmark.md`).
 ## What was deliberately not changed
 
 * **Schedule-template caching, compact integer day ordinals, rational numerator/denominator storage and vectorised contract
-  construction** (the plan's E16 ideas). They would change the dominant cost, but each one touches the exact layer that every
+  construction** (design-level compile optimizations). They would change the dominant cost, but each one touches the exact layer that every
   engine and the verifier share, a cache keyed wrongly is worse than the milliseconds it saves, and the measured benefit was
-  not demonstrated here. The process-parallel path (`--workers`, 3.2-3.5x at 4 workers) is the existing answer to the compile
+  not demonstrated here. The process-parallel path (`--workers`, 3.40x at 10k and 3.49x at 50k with 4 workers in `results/parallel_scaling.md`) is the existing answer to the compile
   cost.
 * **Thread pool vs process pool** was not benchmarked: contract compilation is pure Python holding the GIL, so threads cannot
   help the dominant stage; they could only help the 7 ms NumPy kernel, which is not worth measuring.

@@ -48,9 +48,15 @@ def check(text: str) -> tuple[list[str], dict[str, int]]:
     for f in FIELDS:
         if not re.search(rf"\*\*{re.escape(f)}:\*\*", text):
             problems.append(f"missing header field {f!r}")
-    m = re.search(r"\*\*Target Commit Hash:\*\*\s*`?([0-9a-fA-F]+)`?", text)
-    if m and not re.fullmatch(r"[0-9a-f]{40}", m.group(1)):
-        problems.append(f"Target Commit Hash {m.group(1)!r} is not a 40-hex SHA")
+    if re.search(r"\[FILL IN:", text):
+        problems.append("unresolved placeholder '[FILL IN:' found in document")
+    m = re.search(r"\*\*Target Commit Hash:\*\*\s*(.*)$", text, re.M)
+    if m:
+        raw_val = m.group(1).strip()
+        tok = re.match(r"`?([^\s`]+)`?", raw_val)
+        sha = tok.group(1) if tok else ""
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            problems.append(f"Target Commit Hash {sha!r} is not a 40-hex SHA")
     return problems, {"whitespace_words": ws_words, "word_tokens": tokens}
 
 

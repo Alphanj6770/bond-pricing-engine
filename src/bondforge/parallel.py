@@ -143,6 +143,10 @@ def price_portfolio(
                 ) from e
             except BondforgeError:
                 raise  # a typed error from inside a worker keeps its type
+            except Exception as e:
+                raise ExecutionError(
+                    f"worker failure while pricing rows {bounds[k]}..{bounds[k + 1] - 1}: {type(e).__name__}: {e}"
+                ) from e
         clean = True
         return out
     finally:

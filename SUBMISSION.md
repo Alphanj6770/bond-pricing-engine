@@ -2,43 +2,50 @@
 **Candidate Name:** Nigam Jee
 **Institution & Roll Identifier:** IIT Delhi 2023MT10985
 **GitHub Repository Link:** https://github.com/Alphanj6770/bond-pricing-engine
-**Target Commit Hash:** `991d916f17b357b46e1f62cd3d9fdd248c1f2db8` (validated implementation, hosted CI run 48992850867). The external submission supplies the frozen report commit.
+**Target Commit Hash:** `594601c31d5146bacb66a5bc03d993925143ab48` (validated implementation, CI run 49017172222); the submission message names the frozen final commit (see `FINAL_SUBMISSION_CHECK.md`).
 
 ## 1. Problem Definition
-Build a deterministic, high-throughput fixed-income pricer: term sheet plus market snapshot to dated cash flows, accrued interest, clean/dirty price and rate risk, with explicit day-count, stub, calendar and settlement conventions. Separately estimate price elasticity of demand with honest uncertainty. Correctness over breadth: unsupported contracts are rejected, never approximated.
+Turn bond term sheets and a market snapshot into dated cash flows, accrued interest, clean/dirty prices and rate risk, with explicit day-count, stub, calendar and settlement conventions; separately, estimate price elasticity of demand with honest uncertainty. Unsupported contracts get typed errors, never approximations.
 
 ## 2. Solution Approach with use case
-A risk analyst runs `make run` or `python -m bondforge price`:
-1. Strictly parse bonds, calendars and a curve snapshot (decimal strings become exact rationals).
-2. Compile each contract once (periods, exact coupons), resolve settlement (eligibility, accrued), then price against any snapshot.
-3. `explain` hand-traces one bond; `verify` audits the engine on the analyst's own data.
-4. Fit demand elasticity and convert it to demand per bp of rate move.
+An analyst with an unseen portfolio runs `make evaluate-all IN=<dir>`: one offline container parses inputs strictly (decimals become exact rationals), compiles each contract, resolves settlement, prices, verifies against a Decimal reference, computes risk, hand-traces one bond, fits elasticity if `demand.csv` exists, and writes `manifest.json` last so partial output never looks successful.
 
 ## 3. User Interface Design
-The CLI emits JSON/CSV/Markdown and typed row errors. A localhost HTTP API and React workbench provide uploads, portfolio pricing, cash-flow traces, rate shifts, verification, elasticity, and benchmark evidence. Verification uses the base curve.
+A CLI (`price`, `verify`, `explain`, `evaluate-all`) emits JSON/CSV/Markdown and typed per-row errors. An optional localhost API and React workbench show pricing, traces, scenarios and elasticity; evaluation needs neither.
 
 ## 4. System Architecture & Technical Approach
-Dirty = Σ CF_i · D(d_i)/D(s): payments are discounted from settlement, not valuation. Curves are log-linear in discount factors on ACT/365F time with no extrapolation. Coupons are N·c·α with α an exact `Fraction`; ICMA reference periods come from one grid anchored at maturity (re-anchoring at a clamped first coupon gives wrong stubs).
+Dirty(s) = Σ CFᵢ·D(dᵢ)/D(s) over payments after settlement s; clean = dirty − accrued. Coupons are N·c·α with α an exact `Fraction`; ICMA reference periods come from one maturity-anchored grid. Curves are log-linear in discount factor, never extrapolated, optionally bootstrapped from market quotes.
 
-Three engines share compiled inputs: a 50-digit Decimal reference (explicit context), a float64 scalar baseline, and a packed ragged-array NumPy kernel (`offsets`, `np.add.reduceat`, unique-date dedup, bond-aligned chunks, K-shock matrix). YTM uses Brent in log space with two-sided bracketing. Elasticity is log-log OLS via QR with bond fixed effects and HC3 errors. Demand bridge: d ln Q = −β·D·P_dirty/P_clean per unit rate.
+Three engines share compiled inputs: 50-digit Decimal reference, float64 scalar loop, and a NumPy kernel over packed ragged arrays evaluating each unique date's discount factor once. YTM uses Brent's method with sign-checked brackets, including negative yields; Z-spreads and key-rate durations reuse the kernel.
+
+Elasticity: ln Q = β·ln P + bond fixed effects + controls, OLS with HC3 errors. For endogenous prices, 2SLS (HC1 or bond-clustered errors) reports first-stage strength, Durbin–Wu–Hausman, Sargan/Hansen J and Anderson–Rubin weak-instrument-robust sets. No diagnostic proves instrument exclusion; it remains an assumption.
 
 ## 5. Invariants, Concurrency & Edge Conditions
-Tested: periods partition the accrual horizon; principal paid once; clean + accrued = dirty; D_s(s)=1; price linear in notional; rate rise lowers price; batch = scalar = reference within 1e-9 + 1e-10·|ref|; results are bit-identical across chunk sizes and input permutations.
-Concurrency: compiled objects are immutable (read-only owned arrays, no globals, no caches); four snapshots priced in threads equal sequential runs. Stale portfolios (wrong valuation date, short curve, wrong currency) raise explicit errors.
-Edge tests cover leap days, month-end rolls, entitlement gaps, stubs, negative rates, interpolation bounds, and extreme yields. Evidence: 395 engine tests (plus 9 API and 10 frontend tests) and a QuantLib oracle rebuilt from raw term sheets: 288 of 288 comparable checks match, plus one documented ICMA clamped-stub difference (asserted, not a failure).
+Tested: periods partition the accrual horizon; principal paid once; clean + accrued = dirty; price linear in notional and falling as rates rise; batch = scalar = Decimal within 1e-9 + 1e-10·|ref|; output independent of chunking and input order.
+Compiled arrays are read-only; `price --workers N` matches serial byte for byte; a crashed or timed-out worker raises `ExecutionError`, never partial output. Memory is checked before allocation.
+Edge tests: leap days, month-ends, stubs, negative rates, curve bounds, weak or rank-deficient designs; undefined statistics become null with a reason.
+CI at the target commit: 770 engine + 19 QuantLib-oracle tests passed, 12 API, 11 frontend. QuantLib, rebuilt from raw term sheets, matches 288/288 comparable checks plus one documented ICMA stub difference.
 
 ## 6. Empirical Benchmarks & Performance Metrics
-Benchmarks used Apple M4, 16 GB, Python 3.12.16, NumPy 2.5.5, and one thread per isolated synthetic workload. The scalar baseline loops over the same compiled arrays.
+**Cold:** `make run` on a fresh hosted x86-64 runner (empty cache): 43.5 s including build; custom-input `evaluate` 1.04 s.
 
-| inputs (priced) | cash flows | cold | warm reprice (median, n=30) | speedup vs scalar (n=3 at 100k) | peak RSS |
+**Portfolio processing** (Apple M4, one thread, synthetic):
+
+| inputs | cash flows | cold | warm median (p95) | vs scalar | peak RSS |
 |---|---:|---:|---:|---:|---:|
-| 10k (9,972) | 0.66M | 3.56 s | 2.2 ms | 76.4× | 533 MiB |
-| 100k (99,733) | 6.7M | 37.97 s | 16.8 ms (p95 17.6) | 101.8× | 3.1 GiB |
+| 10k | 0.66M | 3.56 s | 2.2 ms | 76× | 533 MiB |
+| 100k | 6.7M | 37.97 s | 16.8 ms (17.6) | 102× | 3.1 GiB |
 
-Max float64-vs-Decimal error 8.5e-14 per 100 (2,000 sampled bonds), zero tolerance exceedances. Elasticity, 500 held-out seeds: exogenous 95% CI coverage 0.952–0.968; endogenous design biased +0.34 with coverage 0.70. Cold `make run` completed in **48.91 s** on native Linux AMD64 (4 CPUs, 15,983 MB RAM, Docker 29.4.2). The offline demo and mounted-input check reused the image. [Hosted validation](https://github.com/Alphanj6770/bond-pricing-engine/actions/runs/48905062104)
+Warm = repricing a compiled portfolio, not end-to-end. Float64 vs Decimal: max error 8.53e-14 per 100, zero breaches.
+
+**Parallel** (separate Linux machine, 4 CPUs): 50,000 bonds end to end, 47.74 s → 13.66 s with four workers (3.49×), byte-identical.
+
+**Elasticity Monte Carlo** (500 seeds, confounded design, n=1,000): OLS bias +0.34, 95% coverage 0.70; 2SLS bias +0.0085, coverage 0.958. The simulated instrument is valid by construction; this proves nothing causal about markets.
 
 ## 7. Trade-Off Analysis & Scalability Limits
-Exact rationals buy auditability and cost speed and memory. At 10× (1M bonds), contract compilation (70% of cold time) and extrapolated 31 GiB of memory saturate first. Partition by curve and settlement, store contracts as integer arrays, and stream output. Nine shocks in one pass give no gain at 100k. Not built: ex-coupon, floating, amortizing bonds, cluster-robust estimation. Benchmarks and demand use synthetic data. Three RBI auction bills check quote conversion; β is an association unless prices are exogenous.
+Exact rationals make coupons auditable but cost CPU: compilation takes 70% of cold time. Compiling once pays off: repricing is 2,000× faster than cold processing; workers parallelise compilation.
+At 1M bonds, compilation (~6 min single-threaded) and memory fail first; 31 GiB is extrapolated, not measured. Next: partition by curve, integer contracts, streamed output.
+Not built: ex-coupon, floating, amortizing, callable bonds. Data are synthetic except three RBI Treasury bills; coupon-bond market validation remains open.
 
 ## 8. AI Assistance Audit Log
-Claude Code, Codex, and Antigravity assisted with specification, implementation, tests, web workbench, and review. Genuine flaws caught by review/tests: (1) ICMA stub references re-anchored at a clamped first coupon (11/93 vs 23/186), fixed with a regression fixture; (2) ambient 28-digit Decimal context leaking into `verify`; (3) YTM bracket missing yields below −50%; (4) vacuous tests; (5) oracle teardown overwrite and API/UI context mismatch. Details in `AI_AUDIT.md`.
+Claude Code, Codex and Antigravity assisted across code, tests and review; changes had to pass tests or an oracle. AI errors caught: (1) ICMA stubs re-anchored at a clamped first coupon (11/93 vs 23/186), now a regression test; (2) ambient Decimal context leaking into `verify`; (3) YTM brackets missing yields below −50%; (4) vacuous tests; (5) oracle teardown overwriting evidence; (6) API/UI context mismatches; (7) unbounded Anderson–Rubin sets serialised as infinity, crashing JSON. Details: `AI_AUDIT.md`.
