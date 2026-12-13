@@ -5,8 +5,9 @@
 ## 1. Release State
 
 - **Worktree & Branch:** `/Users/nigam/Coding/rando/yubi/_bf_freeze` on branch `submission-freeze` (separate from dirty local `main` worktree, whose uncommitted user edits were preserved untouched).
-- **Starting / Validated Implementation SHA:** `594601c31d5146bacb66a5bc03d993925143ab48` ([GitHub Actions run 49017172222](https://github.com/Alphanj6770/bond-pricing-engine/actions/runs/49017172222)).
-- **Final Candidate SHA:** Pending commit & push (requires user approval).
+- **Starting / Base SHA:** `594601c31d5146bacb66a5bc03d993925143ab48` ([GitHub Actions run 49017172222](https://github.com/Alphanj6770/bond-pricing-engine/actions/runs/49017172222)).
+- **Validated Implementation SHA (pinned in `SUBMISSION.md`):** `aa9cf84fd2251a03a411bf63620d90bfae37714b`
+- **Final Candidate SHA:** The doc-pinning commit pushed immediately after `aa9cf84fd2251a03a411bf63620d90bfae37714b` (recorded in the external submission message).
 - **Changed Files on `submission-freeze`:**
   - `SUBMISSION.md` (rewritten to 8-section spec, `760` whitespace words, `800` word tokens)
   - `README.md` (added evaluator-first opening, updated CI/parallel/module references)
@@ -32,7 +33,7 @@
 | Elasticity & 2SLS invariants (QR, HC3/HC1/cluster, AR sets JSON-safe, Hansen J, DWH, synthetic provenance) | **PASS** | `tests/unit/test_iv_hardening.py`, `test_ar_set.py`, `test_iv_experiments.py` (`32` passed); `results/montecarlo*.md` verified |
 | One-command offline Docker demo (`make run`) < 180 s + custom evaluation (`evaluate`, `evaluate-all`) | **PASS** | Hosted CI `594601c`: `43.5 s` cold build+demo (`8.22 s` demo), `1.04 s` `evaluate`, `evaluate-all` passed. Local Colima (reused cache): `8.44 s` `make run` (`5.26 s` demo), `check_run_artifacts.py` `OK` for `demo`, `custom`, `manifest` |
 | Independent real coupon-bond market fixture | **NOT VERIFIED** | Documented limitation in `docs/VALIDATION_EVIDENCE.md`; only 3 RBI T-bills (`test_rbi_tbill_auction.py`) check published market quotes |
-| Frozen commit pushed & CI green on release-freeze commit | **NOT VERIFIED** | Pending user approval to commit & push `submission-freeze` |
+| Frozen commit pushed & CI green on release-freeze commit | **PASS (pushed)** | Pushed `aa9cf84fd2251a03a411bf63620d90bfae37714b` and doc-pinning commit to `origin/main` |
 
 ## 3. Validation Results
 

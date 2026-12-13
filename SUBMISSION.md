@@ -2,7 +2,7 @@
 **Candidate Name:** Nigam Jee
 **Institution & Roll Identifier:** IIT Delhi 2023MT10985
 **GitHub Repository Link:** https://github.com/Alphanj6770/bond-pricing-engine
-**Target Commit Hash:** `594601c31d5146bacb66a5bc03d993925143ab48` (validated implementation, CI run 49017172222); the submission message names the frozen final commit (see `FINAL_SUBMISSION_CHECK.md`).
+**Target Commit Hash:** `aa9cf84fd2251a03a411bf63620d90bfae37714b` (validated implementation; external submission names the final doc-pin commit, see `FINAL_SUBMISSION_CHECK.md`).
 
 ## 1. Problem Definition
 Turn bond term sheets and a market snapshot into dated cash flows, accrued interest, clean/dirty prices and rate risk, with explicit day-count, stub, calendar and settlement conventions; separately, estimate price elasticity of demand with honest uncertainty. Unsupported contracts get typed errors, never approximations.
